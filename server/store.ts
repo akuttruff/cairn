@@ -192,7 +192,21 @@ export class Store {
     const meditation = this.getMeditation(date, goals.meditationMinutes)
     const dog = this.getDogWalks(date, goals.dogWalks, goals.walkMiles)
     const body = this.getBody(date)
-    return { date, entries, goals, water, alcohol, workouts, meditation, dog, body, ...sumDay(entries) }
+    const holiday = !!this.stmts.selectHoliday.get(date)
+    return { date, entries, goals, holiday, water, alcohol, workouts, meditation, dog, body, ...sumDay(entries) }
+  }
+
+  /**
+   * Mark a day as a holiday, or not. Its food is still logged and shown,
+   * but a range leaves it out of the food averages, totals and goal scores
+   * (see RangeView) -- a Thanksgiving shouldn't move a month's numbers.
+   */
+  setHoliday(date: string, holiday: unknown): { date: string; holiday: boolean } {
+    if (!isDateString(date)) throw new ValidationError('date must be YYYY-MM-DD')
+    if (typeof holiday !== 'boolean') throw new ValidationError('holiday must be true or false')
+    if (holiday) this.stmts.insertHoliday.run(date)
+    else this.stmts.deleteHoliday.run(date)
+    return { date, holiday }
   }
 
   /**
@@ -217,6 +231,7 @@ export class Store {
     const workoutsByDate = groupBy(workoutRows, 'date')
     const meditationByDate = groupBy(this.stmts.selectMeditationBetween.all(start, end) as unknown as MeditationLogRow[], 'date')
     const dogByDate = groupBy(this.stmts.selectDogWalksBetween.all(start, end) as unknown as DogWalkLogRow[], 'date')
+    const holidays = new Set((this.stmts.selectHolidaysBetween.all(start, end) as unknown as { date: string }[]).map((r) => r.date))
 
     const goals = resolveGoals(this.getGoals())
     const days: DaySummary[] = []
@@ -226,7 +241,7 @@ export class Store {
       const drinks = alcoholByDate.get(date) ?? []
       const sessions = workoutsByDate.get(date) ?? []
       days.push({
-        date, entryCount: dayEntries.length, goals, water,
+        date, entryCount: dayEntries.length, goals, holiday: holidays.has(date), water,
         alcohol: drinks.length,
         workouts: sessions.length,
         workoutMinutes: sessions.reduce((sum, r) => sum + (r.minutes ?? 0), 0),
@@ -238,9 +253,12 @@ export class Store {
     }
 
     const totalDays = days.length
-    const loggedDays = days.filter((d) => d.entryCount > 0).length
+    // Holidays keep their food out of the range's food numbers: totals, averages and goal scores.
+    // Water, drinks, workouts and the rest still count -- the day happened.
+    const foodDays = days.filter((d) => !d.holiday)
+    const loggedDays = foodDays.filter((d) => d.entryCount > 0).length
     const totals = { calories: 0, protein: 0, fat: 0, carbs: 0, fiber: 0 }
-    for (const d of days) for (const key of NUTRIENTS) totals[key] += d.totals[key]
+    for (const d of foodDays) for (const key of NUTRIENTS) totals[key] += d.totals[key]
     for (const key of NUTRIENTS) totals[key] = round1(totals[key])
 
     // Averages and scores count finished days only: today is still being
@@ -251,7 +269,8 @@ export class Store {
     const finished = days.filter((d) => d.date < today)
     const basis = finished.length ? finished : days.filter((d) => d.date === today)
     const per = (sum: number): number => (basis.length ? round1(sum / basis.length) : 0)
-    const loggedBasis = basis.filter((d) => d.entryCount > 0)
+    const foodBasis = basis.filter((d) => !d.holiday)
+    const loggedBasis = foodBasis.filter((d) => d.entryCount > 0)
     const averages = { calories: 0, protein: 0, fat: 0, carbs: 0, fiber: 0 }
     if (loggedBasis.length) {
       for (const key of NUTRIENTS) averages[key] = round1(loggedBasis.reduce((s, d) => s + d.totals[key], 0) / loggedBasis.length)
@@ -286,9 +305,9 @@ export class Store {
     const dogThrough = lastDay === today && !dogToday ? addDays(today, -1) : lastDay
 
     return {
-      start, end, days, goals, scorecard: scoreDays(basis),
+      start, end, days, goals, scorecard: scoreDays(foodBasis),
       charts: this.getSettings().charts,
-      totalDays, loggedDays, averagedDays: basis.length, totals, averages,
+      totalDays, loggedDays, averagedDays: basis.length, holidayDays: holidays.size, totals, averages,
       water: { total: round1(waterTotal), average: per(basis.reduce((s, d) => s + d.water, 0)), ...scoreWater(basis, goals.water) }, // each day against its own goal (see scoreWater)
       alcohol: { total: alcoholTotal, average: per(basis.reduce((s, d) => s + d.alcohol, 0)), calories: alcoholCalories(byKind), byKind },
       workouts: {

@@ -1286,6 +1286,35 @@ describe('ranges', () => {
     expect(range.averages.carbs).toBe(26.9)
   })
 
+  it('leaves a holiday out of the food totals, averages and scores, but still counts its water', () => {
+    store.addEntry(banana({ date: D1 })) // 105 kcal
+    store.addEntry(banana({ date: D2, grams: 1180 })) // 1050 kcal: the feast
+    store.addEntry(banana({ date: D3, grams: 236 })) // 210 kcal
+    store.addWater(D2, 40)
+    expect(store.setHoliday(D2, true)).toEqual({ date: D2, holiday: true })
+    expect(store.getDay(D2).holiday).toBe(true)
+    expect(store.getDay(D2).totals.calories).toBeCloseTo(1050, 0) // still shown on the day itself
+    const range = store.getRange(D1, D3)
+    expect(range.days.map((d) => d.holiday)).toEqual([false, true, false])
+    expect(range.holidayDays).toBe(1)
+    expect(range.loggedDays).toBe(2)
+    expect(range.totals.calories).toBeCloseTo(315, 0)
+    expect(range.averages.calories).toBeCloseTo(157.5, 1)
+    expect(range.scorecard.protein.of).toBe(2)
+    expect(range.water.total).toBe(40)
+
+    store.setHoliday(D2, false)
+    store.setHoliday(D2, false) // already off: harmless
+    expect(store.getDay(D2).holiday).toBe(false)
+    expect(store.getRange(D1, D3).loggedDays).toBe(3)
+    expect(new Store({ dir }).getRange(D1, D3).holidayDays).toBe(0)
+  })
+
+  it('rejects a malformed holiday', () => {
+    expect(() => store.setHoliday('nope', true)).toThrow(ValidationError)
+    expect(() => store.setHoliday(D1, 'yes')).toThrow(/true or false/)
+  })
+
   it('rejects a malformed or backwards range', () => {
     expect(() => store.getRange('not-a-date', D3)).toThrow(ValidationError)
     expect(() => store.getRange(D1, 'nope')).toThrow(ValidationError)

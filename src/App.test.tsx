@@ -31,7 +31,7 @@ const STORED_GOALS: Goals = {
   calories: 1800, minCalories: 0, protein: 130, fat: 60, fiber: 30, water: 72, alcoholWeekly: 7, meditationMinutes: 10, dogWalks: 2, walkMiles: 1, workoutPlan: PLAN,
 }
 /** A range day's workout and meditation fields, with nothing logged. */
-const DAY_ACTIVITY = { workouts: 0, workoutMinutes: 0, meditationMinutes: 0, dogWalks: 0, dogMiles: 0 }
+const DAY_ACTIVITY = { holiday: false, workouts: 0, workoutMinutes: 0, meditationMinutes: 0, dogWalks: 0, dogMiles: 0 }
 
 const banana: Food = {
   id: 'usda:173944', name: 'Bananas, raw', source: 'usda', sourceId: '173944',
@@ -46,7 +46,7 @@ const entry = (over: Partial<Entry> = {}): Entry => ({
 })
 
 const day = (entries: Entry[], over: Partial<DayView> = {}): DayView => ({
-  date: TODAY, entries, goals: GOALS,
+  date: TODAY, entries, goals: GOALS, holiday: false,
   totals: { calories: 190, protein: 6.5, fat: 3.4, carbs: 33, fiber: 5 },
   missing: { calories: 0, protein: 0, fat: 0, carbs: 0, fiber: 0 },
   water: { ounces: 0, goal: 72, tea: 0, lastLogId: null },
@@ -64,7 +64,7 @@ const ZERO = { calories: 0, protein: 0, fat: 0, carbs: 0, fiber: 0 }
 const NO_SCORE = { calories: { met: 0, of: 0 }, protein: { met: 0, of: 0 }, fat: { met: 0, of: 0 }, fiber: { met: 0, of: 0 } }
 
 const range = (over: Partial<RangeView> = {}, start = mondayOf(TODAY)): RangeView => ({
-  start, end: addDays(start, 6), goals: GOALS, scorecard: NO_SCORE, charts: ['calories', 'protein', 'fiber', 'water'], totalDays: 7, loggedDays: 0, averagedDays: 7,
+  start, end: addDays(start, 6), goals: GOALS, scorecard: NO_SCORE, charts: ['calories', 'protein', 'fiber', 'water'], totalDays: 7, loggedDays: 0, averagedDays: 7, holidayDays: 0,
   totals: ZERO, averages: ZERO,
   water: { total: 0, average: 0, met: 0, of: 0 }, alcohol: { total: 0, average: 0, calories: 0, byKind: { beer: 0, wine: 0, liquor: 0 } },
   workouts: { sessions: 0, days: 0, minutes: 0, kinds: DEFAULT_WORKOUT_KINDS, byKind: NO_KINDS, goalByKind: PLAN, goal: 9 },
@@ -119,6 +119,22 @@ describe('App', () => {
     expect(screen.getByText('1810 left')).toBeInTheDocument() // calories are a max: so much left, not "to go"
     expect(within(screen.getByRole('region', { name: 'Breakfast' })).getByText('Oats')).toBeInTheDocument()
     expect(screen.getByRole('progressbar', { name: 'Fiber' })).toHaveAttribute('aria-valuenow', '5')
+  })
+
+  it('marks a day as a holiday from its totals card, and says it is left out of weeks and months', async () => {
+    const user = userEvent.setup()
+    let holiday = false
+    const calls = stubApi({
+      [`GET /api/day/${TODAY}`]: () => day([entry()], { holiday }),
+      [`PUT /api/holiday/${TODAY}`]: () => { holiday = true; return { date: TODAY, holiday } },
+    })
+    render(<App />)
+    const toggle = await screen.findByRole('button', { name: 'Holiday' })
+    expect(toggle).toHaveAttribute('aria-pressed', 'false')
+    await user.click(toggle)
+    expect(calls.find((c) => c.method === 'PUT')).toMatchObject({ url: `/api/holiday/${TODAY}`, body: { holiday: true } })
+    expect(await screen.findByText('Holiday · not in week or month averages')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Holiday' })).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('totals each meal\u2019s macros beside its calories, not just the calories', async () => {

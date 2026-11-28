@@ -9,6 +9,10 @@ interface TotalsProps extends DayTotals {
    * a share of totals.calories, never added to it.
    */
   alcoholCalories?: number
+  /** This day is marked as a holiday: still shown in full, but left out of week and month numbers. */
+  holiday?: boolean
+  /** Flip the holiday mark. No toggle is shown without it. */
+  onHolidayChange?: (holiday: boolean) => void
 }
 
 /** The grid under the calories: the floors to reach first, then carbs, counted with no goal. */
@@ -37,13 +41,13 @@ function Partial({ count }: { count: number }) {
  * with a line giving the figure. Nothing is added to the total. The Alcohol
  * card's drink count is a separate tally and plays no part here.
  */
-export default function Totals({ totals, missing, goals, alcoholCalories = 0 }: TotalsProps) {
+export default function Totals({ totals, missing, goals, alcoholCalories = 0, holiday = false, onHolidayChange }: TotalsProps) {
   const cal = totals.calories
   const calStatus = goalStatus('calories', cal, goals.calories)
   const alcohol = Math.round(Math.min(Math.max(0, alcoholCalories), Math.max(0, cal)))
 
   return (
-    <section className="totals" aria-label="Daily totals">
+    <section className={`totals${holiday ? ' holiday' : ''}`} aria-label="Daily totals">
       <div className="cal-row">
         <div>
           <div className="cal-value">
@@ -51,8 +55,21 @@ export default function Totals({ totals, missing, goals, alcoholCalories = 0 }: 
             <Partial count={missing.calories} />
             <span className="cal-goal"> / {goalLabel('calories', goals.calories)} kcal</span>
           </div>
-          <div className={`cal-left${calStatus.bad ? ' over' : ''}`}>{calStatus.text}</div>
+          <div className={`cal-left${calStatus.bad && !holiday ? ' over' : ''}`}>
+            {holiday ? 'Holiday · not in week or month averages' : calStatus.text}
+          </div>
         </div>
+        {onHolidayChange && (
+          <button
+            type="button"
+            className={`holiday-toggle${holiday ? ' on' : ''}`}
+            aria-pressed={holiday}
+            onClick={() => onHolidayChange(!holiday)}
+            title={holiday ? 'Count this day again' : "Leave this day's food out of week and month averages"}
+          >
+            Holiday
+          </button>
+        )}
       </div>
       <Bar value={cal} range={goals.calories} kind="calories" part={alcohol} partLabel="from alcohol" />
       {alcohol > 0 && (

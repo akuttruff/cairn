@@ -109,6 +109,19 @@ describe('a week or month at a glance', () => {
     expect(range.totals.calories).toBe(105)
   })
 
+  it('marks a day as a holiday, which keeps its food out of the range', async () => {
+    await logBanana()
+    const res = await call('PUT', `/api/holiday/${DAY}`, { holiday: true })
+    expect(res.status).toBe(200)
+    expect(res.body).toEqual({ date: DAY, holiday: true })
+    expect((await call('GET', `/api/day/${DAY}`)).body).toMatchObject({ holiday: true })
+    const range = (await call('GET', '/api/range?start=2026-09-25&end=2026-09-27')).body as unknown as import('../src/types.ts').RangeView
+    expect(range.loggedDays).toBe(0)
+    expect(range.totals.calories).toBe(0)
+    expect(range.holidayDays).toBe(1)
+    expect((await call('PUT', `/api/holiday/${DAY}`, { holiday: 'yes' })).status).toBe(400)
+  })
+
   it('rejects a bad or backwards range the same way a bad day does', async () => {
     expect((await call('GET', '/api/range?start=nope&end=2026-09-27')).status).toBe(400)
     expect((await call('GET', '/api/range?start=2026-09-27&end=2026-09-25')).status).toBe(400)

@@ -59,6 +59,9 @@ async function request<T>(method: string, path: string, body?: unknown, signal?:
 export const api = {
   day: (date: string) => request<DayView>('GET', `/api/day/${date}`),
   range: (start: string, end: string) => request<RangeView>('GET', `/api/range?start=${start}&end=${end}`),
+  /** Mark a day as a holiday (its food kept out of week and month numbers), or not. */
+  setHoliday: (date: string, holiday: boolean) =>
+    request<{ date: string; holiday: boolean }>('PUT', `/api/holiday/${encodeURIComponent(date)}`, { holiday }),
   addEntry: (entry: NewEntry) => request<Entry>('POST', '/api/entries', entry),
   updateEntry: (id: string, patch: {
     grams?: number; quantity?: number; meal?: Meal; name?: string; nutrients?: Nutrients; perUnit?: Nutrients

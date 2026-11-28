@@ -260,6 +260,8 @@ export interface DayView extends DayTotals {
   entries: Entry[]
   /** The goals this day is judged against -- see ResolvedGoals. */
   goals: ResolvedGoals
+  /** Marked as a holiday: its food still shows here, but weeks and months leave it out -- see RangeView. */
+  holiday: boolean
   water: {
     /** Total logged for this day, tea included. */
     ounces: number
@@ -351,6 +353,8 @@ export interface DaySummary extends DayTotals {
   entryCount: number
   /** The goals its totals are judged against. */
   goals: ResolvedGoals
+  /** A holiday: its food is left out of the range's totals, averages and scores. */
+  holiday: boolean
   water: number
   alcohol: number
   /** Sessions and minutes that day. */
@@ -376,6 +380,11 @@ export type Scorecard = Record<GoalKey, { met: number; of: number }>
  *
  * A range never judges a day against an average: `scorecard` counts, per
  * nutrient with a goal, the logged days that met it.
+ *
+ * Days marked as holidays are left out of everything to do with food --
+ * totals, averages, loggedDays and the scorecard -- though their food is
+ * still logged and shown in Day view. Water, drinks, workouts, meditation
+ * and walks still count them.
  */
 export interface RangeView {
   start: string
@@ -389,6 +398,8 @@ export interface RangeView {
   loggedDays: number
   /** The finished days that averages and scores are over -- see above. */
   averagedDays: number
+  /** Days in the range marked as holidays. */
+  holidayDays: number
   totals: Record<NutrientKey, number>
   averages: Record<NutrientKey, number>
   /** `met` of `of`: days with any water logged that reached the daily goal -- see scoreWater(). */

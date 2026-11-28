@@ -168,6 +168,9 @@ CREATE TABLE IF NOT EXISTS lookup_cache (
   key TEXT PRIMARY KEY, at INTEGER NOT NULL, result TEXT NOT NULL
 );
 
+-- Days marked as holidays: their food is still logged but kept out of week and month averages and goal scores.
+CREATE TABLE IF NOT EXISTS holidays (date TEXT PRIMARY KEY);
+
 -- Notes on a week or month, written by the local model; fingerprint is what they were written from.
 CREATE TABLE IF NOT EXISTS range_notes (
   key TEXT PRIMARY KEY, start_date TEXT NOT NULL, end_date TEXT NOT NULL, fingerprint TEXT NOT NULL,

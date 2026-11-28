@@ -169,6 +169,14 @@ button:disabled { opacity: 0.45; cursor: default; }
 .cal-goal { font-size: 14px; font-weight: 400; color: var(--paper-dim); letter-spacing: 0; }
 .cal-left { font-family: var(--mono); font-size: 12px; color: var(--moss); margin-top: 2px; }
 .cal-left.over { color: var(--rust); }
+/* Marks the day as a holiday: its food is still shown, but weeks and months leave it out. */
+.holiday-toggle {
+  flex: none; align-self: flex-start; padding: 5px 11px; border-radius: 999px;
+  border: 1px solid var(--line); background: none; color: var(--paper-dim); font-size: 13px;
+}
+.holiday-toggle.on { border-color: var(--amber); color: var(--amber); }
+.totals.holiday .cal-left { color: var(--amber); }
+.totals.holiday .bar-fill { opacity: 0.55; }
 
 .bar { position: relative; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
 .bar-fill { height: 100%; border-radius: 4px; transition: width 0.35s ease; background: var(--c-calories); }
@@ -377,6 +385,8 @@ button:disabled { opacity: 0.45; cursor: default; }
 .range-col.missed .range-bar, .range-col.missed .range-dot { background: var(--rust); }
 .range-col.missed .range-val { color: var(--rust); }
 .range-col.pending .range-bar, .range-col.pending .range-dot { opacity: 0.5; }
+/* A holiday on a food chart: no bar or point, just a mark that it was left out. */
+.range-holiday { position: absolute; left: 0; right: 0; bottom: 4px; text-align: center; font-family: var(--mono); font-size: 10px; color: var(--amber); }
 .range-col.today .range-dot { outline: 1.5px solid var(--paper); outline-offset: 2px; }
 
 /* Day labels under each chart, in the same columns as the plot. */

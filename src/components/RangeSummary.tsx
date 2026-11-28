@@ -33,6 +33,8 @@ interface Series {
   logged: (d: DaySummary) => boolean
   met: (value: number, goal: MacroRange) => boolean
   format: (value: number) => string
+  /** Food: a holiday's value is drawn apart and not judged (water still is). */
+  food: boolean
   /** The range's average, for the chart's header. */
   average: (view: RangeView) => number
 }
@@ -47,6 +49,7 @@ const nutrientSeries = (key: NutrientKey, goals?: ResolvedGoals): Series => ({
   logged: (d) => d.entryCount > 0,
   met: (value, goal) => goalMet(value, goal, key),
   format: (value) => fmt(key, value),
+  food: true,
   average: (view) => view.averages[key],
 })
 
@@ -60,6 +63,7 @@ const WATER: Series = {
   logged: (d) => d.water > 0,
   met: (value, goal) => waterMet(value, goal.min),
   format: (value) => String(Math.round(value)),
+  food: false,
   average: (view) => view.water.average,
 }
 
@@ -74,13 +78,15 @@ const SERIES: Record<ChartKey, Series> = {
 }
 
 /** Where a day stands against its goal. Today isn't over, so it is only a hit or a miss once that can't change. */
-type DayState = 'met' | 'missed' | 'pending' | 'logged' | 'unlogged' | 'future'
+type DayState = 'met' | 'missed' | 'pending' | 'logged' | 'unlogged' | 'future' | 'holiday'
 const VERDICT: Record<DayState, string> = {
   met: 'goal met', missed: 'goal missed', pending: 'in progress', logged: 'logged', unlogged: 'nothing logged', future: 'still ahead',
+  holiday: 'holiday, not counted',
 }
 
 function dayState(series: Series, d: DaySummary, today: string): DayState {
   if (d.date > today) return 'future'
+  if (series.food && d.holiday) return 'holiday'
   if (!series.logged(d)) return 'unlogged'
   const goal = series.goal(d)
   if (!goal) return 'logged'
@@ -166,7 +172,7 @@ function RangeChart({ series, view, today, selected, onPick }: RangeChartProps) 
         {series.direction && <span className="goal-dir">{series.direction}</span>}
         <span className="range-chart-readout" aria-live="polite">
           {picked && pickedState
-            ? <>{shortDate(picked.date)} · {drawn(pickedState) || pickedState === 'unlogged' ? `${series.format(series.value(picked))} ${series.unit} · ` : ''}{VERDICT[pickedState]}</>
+            ? <>{shortDate(picked.date)} · {drawn(pickedState) || pickedState === 'unlogged' || pickedState === 'holiday' ? `${series.format(series.value(picked))} ${series.unit} · ` : ''}{VERDICT[pickedState]}</>
             : average > 0 && <>avg {series.format(average)} {series.unit}</>}
         </span>
       </div>
@@ -208,6 +214,7 @@ function RangeChart({ series, view, today, selected, onPick }: RangeChartProps) 
                 aria-label={label}
                 title={label}
               >
+                {state === 'holiday' && <span className="range-holiday" aria-hidden="true">H</span>}
                 {drawn(state) && (bars ? (
                   <>
                     <span className="range-bar" style={{ height: `${y}%` }} />
@@ -386,6 +393,7 @@ export default function RangeSummary({ view, onSelectDay, part = 'nutrition', wo
       <div className="range-coverage">
         Logged {loggedDays} of {plural(totalDays, 'day')}
         {averagedDays < totalDays && <> · averages over {plural(averagedDays, 'finished day')}</>}
+        {view.holidayDays > 0 && <> · {plural(view.holidayDays, 'holiday')} left out</>}
       </div>
 
       <RangeNotes view={view} />

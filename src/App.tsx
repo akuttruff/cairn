@@ -145,7 +145,13 @@ export default function App() {
             )}
             {view && (
               <>
-                <Totals totals={view.totals} missing={view.missing} goals={view.goals} alcoholCalories={alcoholCaloriesLogged(view.entries)} />
+                <Totals
+                  totals={view.totals} missing={view.missing} goals={view.goals} alcoholCalories={alcoholCaloriesLogged(view.entries)}
+                  holiday={view.holiday}
+                  onHolidayChange={(on) => {
+                    api.setHoliday(day.date, on).then(() => { refresh(); void range?.refresh() }, (err: Error) => toast.error(err.message))
+                  }}
+                />
                 <WaterTracker date={day.date} water={view.water} onLogged={refresh} />
                 <AlcoholTracker date={day.date} alcohol={view.alcohol} onLogged={refresh} />
                 <MeditationTracker date={day.date} meditation={view.meditation} onLogged={refresh} />

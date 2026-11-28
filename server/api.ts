@@ -133,6 +133,11 @@ export function createApi(options: ApiOptions = {}) {
       return json(res, 200, store.getDay(decodeURIComponent(m[1]!)))
     }
 
+    if ((m = /^\/api\/holiday\/([^/]+)$/.exec(p)) && method === 'PUT') {
+      const body = await readBody(req) as { holiday?: unknown }
+      return json(res, 200, store.setHoliday(decodeURIComponent(m[1]!), body.holiday))
+    }
+
     if (p === '/api/range' && method === 'GET') {
       const start = url.searchParams.get('start') || ''
       const end = url.searchParams.get('end') || ''

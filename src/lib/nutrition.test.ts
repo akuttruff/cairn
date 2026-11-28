@@ -231,7 +231,7 @@ describe('goalMet', () => {
 describe('scoreDays', () => {
   const goals = resolveGoals(GOALS)
   const summary = (totals: Partial<Record<NutrientKey, number>>, entryCount = 1): DaySummary => ({
-    date: '2026-09-22', entryCount, goals, water: 0, alcohol: 0,
+    date: '2026-09-22', entryCount, goals, holiday: false, water: 0, alcohol: 0,
     workouts: 0, workoutMinutes: 0, meditationMinutes: 0, dogWalks: 0, dogMiles: 0,
     totals: { calories: 0, protein: 0, fat: 0, carbs: 0, fiber: 0, ...totals },
     missing: { calories: 0, protein: 0, fat: 0, carbs: 0, fiber: 0 },

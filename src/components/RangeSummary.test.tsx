@@ -44,6 +44,7 @@ function makeRangeView(
     totalDays: daysCount,
     loggedDays: 0,
     averagedDays: daysCount,
+    holidayDays: 0,
     totals: ZERO,
     averages: ZERO,
     water: { total: 0, average: 0, met: 0, of: 0 },
@@ -55,6 +56,7 @@ function makeRangeView(
     days: Array.from({ length: daysCount }, (_, i) => ({
       date: addDays(start, i),
       entryCount: 0,
+      holiday: false,
       water: 0,
       alcohol: 0,
       workouts: 0,
@@ -71,6 +73,22 @@ function makeRangeView(
 }
 
 const onSelectDay = (_date: string) => {} // No-op for tests
+
+describe('RangeSummary holidays', () => {
+  it("marks a holiday on the food charts instead of judging it, and says it's left out", () => {
+    const monday = mondayOf(addDays(TODAY, -7)) // last week: every day finished
+    const base = makeRangeView(monday, 7)
+    const days = base.days.map((d, i) => (i === 3
+      ? { ...d, holiday: true, entryCount: 4, water: 50, totals: { ...ZERO, calories: 3200 } }
+      : d))
+    render(<RangeSummary view={{ ...base, days, holidayDays: 1 }} onSelectDay={onSelectDay} />)
+    const feast = addDays(monday, 3)
+    expect(screen.getAllByRole('button', { name: `${feast}: 3200 kcal, holiday, not counted` })).toHaveLength(1)
+    // Water is still judged that day.
+    expect(screen.getByRole('button', { name: `${feast}: 50 oz, goal missed` })).toBeInTheDocument()
+    expect(screen.getByText(/1 holiday left out/)).toBeInTheDocument()
+  })
+})
 
 describe('RangeSummary Monday-first alignment', () => {
   it('renders workout DayBoxes with M T W T F S S headers', () => {

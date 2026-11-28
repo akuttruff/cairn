@@ -63,6 +63,10 @@ export interface Stmts {
   selectDogWalksBetween: StatementSync
   insertDogWalk: StatementSync
   deleteDogWalk: StatementSync
+  selectHoliday: StatementSync
+  selectHolidaysBetween: StatementSync
+  insertHoliday: StatementSync
+  deleteHoliday: StatementSync
   insertBody: StatementSync
   selectBodyUpTo: StatementSync
   selectBodyBetween: StatementSync
@@ -181,6 +185,10 @@ export function prepareStatements(db: DatabaseSync): Stmts {
     selectDogWalksBetween: db.prepare('SELECT * FROM dog_walk_logs WHERE date >= ? AND date <= ?'),
     insertDogWalk: db.prepare('INSERT INTO dog_walk_logs (id,date,miles,created_at) VALUES (?,?,?,?)'),
     deleteDogWalk: db.prepare('DELETE FROM dog_walk_logs WHERE id = ?'),
+    selectHoliday: db.prepare('SELECT 1 FROM holidays WHERE date = ?'),
+    selectHolidaysBetween: db.prepare('SELECT date FROM holidays WHERE date >= ? AND date <= ?'),
+    insertHoliday: db.prepare('INSERT OR IGNORE INTO holidays (date) VALUES (?)'),
+    deleteHoliday: db.prepare('DELETE FROM holidays WHERE date = ?'),
     insertBody: db.prepare('INSERT OR IGNORE INTO body_measurements (metric, measured_at, date, value, created_at) VALUES (?,?,?,?,?)'),
     // The two latest readings of a kind on or before a day: the current one, and the one it changed from.
     selectBodyUpTo: db.prepare('SELECT * FROM body_measurements WHERE metric = ? AND date <= ? ORDER BY measured_at DESC LIMIT 2'),
