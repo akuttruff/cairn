@@ -163,9 +163,10 @@ function SetRow({ date, item, set, onDay }: { date: string; item: ResolvedItem; 
   const [reps, setReps] = useState('')
   const [weight, setWeight] = useState('')
 
-  const log = async (values: { reps: number | null; weight: number | null; seconds: number | null } | null): Promise<void> => {
+  // `change`: typed in by hand, so the day's plan changes to match (see TrainingStore.changeSet).
+  const log = async (values: { reps: number | null; weight: number | null; seconds: number | null } | null, change = false): Promise<void> => {
     try {
-      const res = await api.logSet({ date, itemId: item.id, setIndex: set.index, ...values, done: values !== null })
+      const res = await api.logSet({ date, itemId: item.id, setIndex: set.index, ...values, done: values !== null, ...(change ? { change: true } : {}) })
       onDay(res.day)
       if (res.newPr) {
         const pr = res.newPr
@@ -200,11 +201,12 @@ function SetRow({ date, item, set, onDay }: { date: string; item: ResolvedItem; 
     const w = weight.trim() === '' ? null : Number(weight)
     if ((n !== null && !(n > 0)) || (w !== null && !(w >= 0))) { toast.error('Enter numbers for what you did'); return }
     setEditing(false)
-    void log(timed ? { reps: null, seconds: n, weight: w } : { reps: n, seconds: null, weight: w })
+    void log(timed ? { reps: null, seconds: n, weight: w } : { reps: n, seconds: null, weight: w }, true)
   }
 
   const did = actual(set)
-  const label = `Set ${set.index + 1}: ${planned(set)}${set.attempt ? ', PR attempt' : ''}`
+  const was = set.changedFrom ? planned({ ...set, ...set.changedFrom }) : null
+  const label = `Set ${set.index + 1}: ${planned(set)}${set.attempt ? ', PR attempt' : ''}${was ? `, changed from ${was}` : ''}`
   return (
     <li className={`set-row${set.log ? ' done' : ''}`}>
       {editing ? (
@@ -222,6 +224,7 @@ function SetRow({ date, item, set, onDay }: { date: string; item: ResolvedItem; 
             <span className="set-box" aria-hidden="true">{set.log && <Check size={13} />}</span>
             <span className="set-n" aria-hidden="true">{set.index + 1}</span>
             <span className="set-plan" aria-hidden="true">{planned(set)}{set.attempt && <em> PR attempt</em>}</span>
+            {was && <span className="set-was" aria-hidden="true">was {was}</span>}
             {did && <span className="set-did" aria-hidden="true">did {did}</span>}
           </button>
           <button type="button" className="icon-btn set-pencil" aria-label={`Change what you did in set ${set.index + 1}`} onClick={openEdit}>

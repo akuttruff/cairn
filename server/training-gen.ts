@@ -182,6 +182,8 @@ export async function generateSchema({ training, settings, fetchImpl, note, sign
     'Coaching rules:',
     '- Build on the last schema and on how it actually went: progress lifts that were completed as planned, hold or repeat-style',
     '  progressions for lifts that were missed, lifted lighter, or had weeks repeated. Percentages are of the CURRENT PRs.',
+  '- Where the report says "the person changed it to", they edited that day\'s sets by hand because the schema\'s numbers were off:',
+  '  set the new block\'s loads and reps from what they changed it to, not from what the schema had.',
     '- A rest day is a weekday left out of "days"; never write a "rest" session. Every item has exactly one of progression, weeks, minutes, wod or check.',
     '- Keep the weekly layout unless the report shows a session was regularly skipped; keep a deload every 3-4 weeks and a test week at the end.',
     '- Respect the equipment: no movement or load the gear can\'t provide. Only use these activity kinds: ' + kinds + '.',

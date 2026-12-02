@@ -2299,8 +2299,18 @@ describe('App', () => {
       await user.clear(within(legs).getByLabelText('Reps'))
       await user.type(within(legs).getByLabelText('Reps'), '1')
       await user.click(within(legs).getByRole('button', { name: 'Save' }))
-      await waitFor(() => expect(calls.find((c) => c.method === 'PUT' && c.url === '/api/training/sets')?.body).toEqual({ date: TODAY, itemId: 'back-squat', setIndex: 1, reps: 1, weight: 105, seconds: null, done: true }))
+      await waitFor(() => expect(calls.find((c) => c.method === 'PUT' && c.url === '/api/training/sets')?.body).toEqual({ date: TODAY, itemId: 'back-squat', setIndex: 1, reps: 1, weight: 105, seconds: null, done: true, change: true }))
       expect(await screen.findByText('105 lb beats your Back squat PR')).toBeInTheDocument()
+    })
+
+    it('shows a set changed by hand as the plan, with what the schema had struck through', async () => {
+      const changed = training()
+      const sets = changed.sessions[0]!.items[0]!.sets!
+      sets[0] = { ...sets[0]!, weight: 85, changedFrom: { reps: sets[0]!.reps, weight: sets[0]!.weight, seconds: null } }
+      await openTrain({ 'GET /api/training': changed })
+      const legs = await screen.findByRole('region', { name: 'Legs' })
+      expect(within(legs).getByRole('button', { name: 'Set 1: 5 × 85 lb, changed from 5 × 75 lb' })).toBeInTheDocument()
+      expect(within(legs).getByText('was 5 × 75 lb')).toBeInTheDocument()
     })
 
     it('picks a WOD from the ones that fit', async () => {

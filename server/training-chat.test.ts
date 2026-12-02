@@ -222,6 +222,13 @@ describe('the record', () => {
     expect(ctx).toMatch(/logged workout \[workout [\w-]+\] weightlifting "Legs" -- from session legs/)
     expect(ctx).toMatch(/Wed, Nov 4 2026-11-04 \(TODAY\)/)
   })
+
+  it('shows the coach a set the person changed by hand, beside what the schema had', () => {
+    store.training.logSet({ date: MON, itemId: 'back-squat', setIndex: 0, reps: 5, weight: 80, change: true })
+    const ctx = coachContext(store.training, plan(), WED, store.getSettings())
+    expect(ctx).toContain('[item back-squat] 5 @ 80, 4×5 @ 70 (changed by the person from 5×5 @ 70)')
+    expect(ctx).toContain('schema had 5×5 @ 70, the person changed it to 5 @ 80, 4×5 @ 70')
+  })
 })
 
 describe('session titles', () => {

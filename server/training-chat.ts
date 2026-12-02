@@ -534,7 +534,7 @@ export function coachContext(training: TrainingStore, plan: ActivePlan, today: s
     for (const s of sessions) {
       const ticked = record?.sessions.find((x) => x.id === s.id)
       const state = !record ? '' : ticked?.done ? ' -- DONE' : ticked?.started ? ' -- partly done' : ' -- not done'
-      ahead.push(`  session ${s.id} "${s.title}" [${s.kind}]${s.optional ? ' (optional)' : ''}${state}: ${s.items.map((i) => `${i.name} [item ${i.id}] ${i.text}`).join('; ')}`)
+      ahead.push(`  session ${s.id} "${s.title}" [${s.kind}]${s.optional ? ' (optional)' : ''}${state}: ${s.items.map((i) => `${i.name} [item ${i.id}] ${i.text}${i.changedFrom ? ` (changed by the person from ${i.changedFrom})` : ''}`).join('; ')}`)
     }
     // What's on the Workouts card that day: these are what its counts are made of, plan or not.
     for (const w of record?.workouts ?? []) {
@@ -587,6 +587,8 @@ const SYSTEM = [
   'To change which WODs come up, add, hide or bring back WODs in the bank.',
   'A named benchmark WOD (Cindy, Fran, Helen, Grace...) keeps its standard prescription: check the bank list for it first, and write it exactly as the benchmark is if it isn\'t there.',
   'The plan is what is scheduled; the record is what was logged (ticked sets, and workouts on the Workouts card).',
+  'Sets marked "changed by the person from ..." (and "the person changed it to" in how it has gone) are the person editing that day\'s reps or weight by hand:',
+  'the schema\'s numbers were off for them. Look back at those when suggesting the weeks ahead -- heavier or more reps means it was too easy, lighter or fewer means too hard.',
   'When they did, or will do, something that is not on the plan (a class, a ride, a walk), put it on that day with "extra"; if it is already done,',
   'tick it off in the same edits with logSession, using the id you gave the session. Something that should happen every week is a lasting change (addSession).',
   'The Workouts card counts logged workouts, so when a count looks wrong, look at the logged workouts listed for those days and fix the record',

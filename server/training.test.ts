@@ -62,6 +62,38 @@ describe('last time', () => {
   })
 })
 
+describe('changing a set by hand', () => {
+  const NEXT_MON = '2026-11-09'
+  const squat = (date = MON) => itemOf(date, 'back-squat')
+
+  it('makes that day\'s plan what was typed in, keeping what the schema had; other days are untouched', () => {
+    const { day } = store.training.logSet({ date: MON, itemId: 'back-squat', setIndex: 0, reps: 5, weight: 80, change: true })
+    const set = day.sessions[0]!.items[0]!.sets![0]!
+    expect(set).toMatchObject({ reps: 5, weight: 80, changedFrom: { reps: 5, weight: 70, seconds: null } })
+    expect(squat().sets![1]).not.toHaveProperty('changedFrom')
+    expect(squat(NEXT_MON).sets!.some((s) => s.changedFrom)).toBe(false)
+    // Unticked, the plan stays changed: the change is to the plan, not the record.
+    store.training.logSet({ date: MON, itemId: 'back-squat', setIndex: 0, done: false })
+    expect(squat().sets![0]).toMatchObject({ weight: 80, log: null })
+  })
+
+  it('goes back to the schema when edited back to it, and a plain tick changes nothing', () => {
+    store.training.logSet({ date: MON, itemId: 'back-squat', setIndex: 0, reps: 3, weight: 70, change: true })
+    expect(squat().sets![0]).toMatchObject({ reps: 3, changedFrom: { reps: 5 } })
+    store.training.logSet({ date: MON, itemId: 'back-squat', setIndex: 0, reps: 5, weight: 70, change: true })
+    expect(squat().sets![0]).not.toHaveProperty('changedFrom')
+    store.training.logSet({ date: MON, itemId: 'back-squat', setIndex: 1, reps: 4, weight: 75 })
+    expect(squat().sets![1]).toMatchObject({ reps: 5, weight: 70 })
+  })
+
+  it('puts the schema\'s numbers and the change side by side in the report', () => {
+    for (let i = 0; i < 5; i++) store.training.logSet({ date: MON, itemId: 'back-squat', setIndex: i, reps: 5, weight: 80, change: true })
+    const id = store.training.activePlan()!.id
+    expect(store.training.report(id, '2026-11-03')).toContain('schema had 5×5 @ 70, the person changed it to 5×5 @ 80; done 5/5 sets')
+    expect(store.training.planOf(store.training.activePlan()!, MON)[0]!.items[0]).toMatchObject({ text: '5×5 @ 80', changedFrom: '5×5 @ 70' })
+  })
+})
+
 describe('training schemas', () => {
   it('imports one and follows it, with its lifts', () => {
     const [only] = store.training.list()

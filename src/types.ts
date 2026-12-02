@@ -736,6 +736,8 @@ export interface ResolvedSet {
   /** The last set of a test ladder: the PR attempt. */
   attempt?: boolean
   log: SetLog | null
+  /** The person changed this set by hand, so it's the day's plan now; this is what the schema had. */
+  changedFrom?: { reps: number | 'max' | null; weight: number | null; seconds: number | null }
 }
 
 export interface ResolvedItem {

@@ -99,7 +99,7 @@ export const api = {
   /** The Train tab: what the active schema has on a date, with what's been logged. `shuffle` offers other WODs. */
   training: (date: string, shuffle = 0) => request<TrainingDay>('GET', `/api/training?date=${date}${shuffle ? `&shuffle=${shuffle}` : ''}`),
   /** Tick a set done with what was lifted, or untick it (`done: false`). `newPr` when it beat the lift's PR. */
-  logSet: (s: { date: string; itemId: string; setIndex: number; reps?: number | null; weight?: number | null; seconds?: number | null; done: boolean }) =>
+  logSet: (s: { date: string; itemId: string; setIndex: number; reps?: number | null; weight?: number | null; seconds?: number | null; done: boolean; change?: boolean }) =>
     request<{ day: TrainingDay; newPr: { lift: string; name: string; weight: number } | null }>('PUT', '/api/training/sets', s),
   setWod: (date: string, itemId: string, wodId: string | null) => request<TrainingDay>('PUT', '/api/training/wod', { date, itemId, wodId }),
   repeatWeek: (date: string) => request<TrainingDay>('POST', '/api/training/repeat-week', { date }),

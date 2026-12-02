@@ -131,6 +131,12 @@ CREATE TABLE IF NOT EXISTS set_logs (
 );
 CREATE INDEX IF NOT EXISTS idx_set_logs_schema ON set_logs(schema_id, date);
 CREATE INDEX IF NOT EXISTS idx_set_logs_item ON set_logs(item_id, date);
+-- A planned set the person changed by hand (reps, weight or seconds): that day's plan now, kept apart from
+-- the prescription so the coach and the next schema can see both. Per schema: a new schema starts clean.
+CREATE TABLE IF NOT EXISTS set_changes (
+  schema_id TEXT NOT NULL, date TEXT NOT NULL, item_id TEXT NOT NULL, set_index INTEGER NOT NULL,
+  reps REAL, weight REAL, seconds REAL, created_at INTEGER NOT NULL, PRIMARY KEY (schema_id, date, item_id, set_index)
+);
 -- A session's link to the workout log it filled in, and the WOD picked for it.
 CREATE TABLE IF NOT EXISTS session_logs (
   date TEXT NOT NULL, schema_id TEXT NOT NULL, session_id TEXT NOT NULL, workout_log_id TEXT, wod_id TEXT,

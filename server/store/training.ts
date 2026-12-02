@@ -60,6 +60,37 @@ export function overrideText(e: OverrideEdit): string {
   }
 }
 interface SetRow { id: string; date: string; schema_id: string; item_id: string; set_index: number; reps: number | null; weight: number | null; seconds: number | null; created_at?: number }
+interface SetChangeRow { schema_id: string; date: string; item_id: string; set_index: number; reps: number | null; weight: number | null; seconds: number | null }
+
+/** The person's changes for one item on one day, by set number. */
+type ItemChanges = Map<number, SetChangeRow>
+
+/** Changes by "date|item", for looking up one item on one day. */
+function changeMap(rows: SetChangeRow[]): Map<string, ItemChanges> {
+  const out = new Map<string, ItemChanges>()
+  for (const r of rows) {
+    const key = `${r.date}|${r.item_id}`
+    if (!out.has(key)) out.set(key, new Map())
+    out.get(key)!.set(r.set_index, r)
+  }
+  return out
+}
+
+/** The planned sets with the person's changes laid over them. A max set stays a max set: its reps are what was done, not a plan. */
+function withChanges(planned: PlannedSet[], changes: ItemChanges | undefined): PlannedSet[] {
+  if (!changes?.size) return planned
+  return planned.map((p, i) => {
+    const c = changes.get(i)
+    return c ? { ...p, reps: p.reps === 'max' ? 'max' : c.reps, weight: c.weight, seconds: c.seconds } : p
+  })
+}
+
+/** Whether a set as entered differs from the set as planned. */
+function differs(p: PlannedSet, v: { reps: number | null; weight: number | null; seconds: number | null }): boolean {
+  if (p.seconds !== null) return v.seconds !== p.seconds || v.weight !== p.weight
+  return (p.reps !== 'max' && v.reps !== p.reps) || v.weight !== p.weight
+}
+
 interface SessionRow { date: string; schema_id: string; session_id: string; workout_log_id: string | null; wod_id: string | null }
 interface LiftRow { id: string; name: string; increment: number; pr: number | null; pr_date: string | null }
 
@@ -150,6 +181,13 @@ export class TrainingStore {
       ),
       deleteSet: db.prepare('DELETE FROM set_logs WHERE date = ? AND item_id = ? AND set_index = ?'),
       deleteSetsOf: db.prepare('DELETE FROM set_logs WHERE date = ? AND item_id = ?'),
+      changesOn: db.prepare('SELECT * FROM set_changes WHERE schema_id = ? AND date = ?'),
+      changesOf: db.prepare('SELECT * FROM set_changes WHERE schema_id = ?'),
+      upsertChange: db.prepare(
+        'INSERT INTO set_changes (schema_id,date,item_id,set_index,reps,weight,seconds,created_at) VALUES (?,?,?,?,?,?,?,?) '
+        + 'ON CONFLICT(schema_id,date,item_id,set_index) DO UPDATE SET reps=excluded.reps, weight=excluded.weight, seconds=excluded.seconds, created_at=excluded.created_at',
+      ),
+      deleteChange: db.prepare('DELETE FROM set_changes WHERE schema_id = ? AND date = ? AND item_id = ? AND set_index = ?'),
       session: db.prepare('SELECT * FROM session_logs WHERE date = ? AND session_id = ?'),
       sessionsOn: db.prepare('SELECT * FROM session_logs WHERE schema_id = ? AND date = ?'),
       sessionsOf: db.prepare('SELECT * FROM session_logs WHERE schema_id = ?'),
@@ -401,18 +439,30 @@ export class TrainingStore {
   }
 
   /** A day's planned items in words, for the coach and for previews: "Back squat: 5×5 @ 95". */
-  planOf(plan: ActivePlan, date: string): { id: string; title: string; kind: string; week: number; optional: boolean; items: { id: string; name: string; text: string; notes: string; optional: boolean }[] }[] {
+  planOf(plan: ActivePlan, date: string): { id: string; title: string; kind: string; week: number; optional: boolean; items: { id: string; name: string; text: string; notes: string; optional: boolean; changedFrom?: string }[] }[] {
     const lifts = this.liftMap()
+    const changes = this.changesOn(plan.id, date)
     return this.sessionsFor(plan, date).map(({ session, week }) => ({
       id: session.id, title: session.title, kind: session.kind, week, optional: Boolean(session.optional),
       items: session.items.map((item) => {
         let text = 'tick'
-        if (hasSets(item)) text = describe(this.plan(item, week, plan.schema, lifts, this.factorOn(plan, date, item.lift)) ?? [])
-        else if (item.minutes) text = `${item.minutes[String(week)]} min`
+        // A set the person changed by hand is the day's plan; what it was is kept beside it.
+        let changedFrom: string | undefined
+        if (hasSets(item)) {
+          const planned = this.plan(item, week, plan.schema, lifts, this.factorOn(plan, date, item.lift)) ?? []
+          text = describe(withChanges(planned, changes.get(`${date}|${item.id}`)))
+          const was = describe(planned)
+          if (was !== text) changedFrom = was
+        } else if (item.minutes) text = `${item.minutes[String(week)]} min`
         else if (item.wod) text = `WOD up to ${item.wod.maxMinutes} min`
-        return { id: item.id, name: item.name, text, notes: item.notes ?? '', optional: Boolean(item.optional) }
+        return { id: item.id, name: item.name, text, notes: item.notes ?? '', optional: Boolean(item.optional), ...(changedFrom ? { changedFrom } : {}) }
       }),
     }))
+  }
+
+  /** The person's changes to planned sets on a date, by "date|item". */
+  private changesOn(schemaId: string, date: string): Map<string, ItemChanges> {
+    return changeMap(this.s.changesOn!.all(schemaId, date) as unknown as SetChangeRow[])
   }
 
   /** The workouts on a date that a session of the plan logged (the others were added by hand). */
@@ -483,6 +533,7 @@ export class TrainingStore {
     const strip = this.strip(plan, date)
     const adjustments = this.adjustmentsOn(plan, date)
     const logs = this.logMap(this.s.setsOn!.all(id, date) as unknown as SetRow[])
+    const changes = this.changesOn(id, date)
     const sessionRows = new Map((this.s.sessionsOn!.all(id, date) as unknown as SessionRow[]).map((r) => [r.session_id, r]))
     const recent = (this.s.recentWods!.all(addDays(date, -WOD_RECENT_DAYS), date) as unknown as { wod_id: string }[]).map((r) => r.wod_id)
     const liftById = new Map(lifts.map((l) => [l.id, l]))
@@ -505,7 +556,14 @@ export class TrainingStore {
         const base = { id: item.id, name: item.name, ...(item.lift ? { lift: item.lift } : {}), ...(item.notes ? { notes: item.notes } : {}), ...(item.optional ? { optional: true } : {}) }
         if (hasSets(item)) {
           const planned = this.plan(item, week, schema, liftById, this.factorOn(plan, date, item.lift)) ?? []
-          const sets = planned.map((p, index) => ({ index, ...p, log: logs.get(`${item.id}:${index}`) ?? null }))
+          const changed = changes.get(`${date}|${item.id}`)
+          const sets = withChanges(planned, changed).map((p, index) => {
+            const was = changed?.has(index) ? planned[index]! : undefined
+            return {
+              index, ...p, log: logs.get(`${item.id}:${index}`) ?? null,
+              ...(was ? { changedFrom: { reps: was.reps, weight: was.weight, seconds: was.seconds } } : {}),
+            }
+          })
           const note = prescriptionFor(item, week, schema)?.note
           return { ...base, type: 'sets' as const, sets, done: sets.length > 0 && sets.every((s) => s.log), ...(note ? { note } : {}), ...last(item.id) }
         }
@@ -607,7 +665,7 @@ export class TrainingStore {
    * the day afresh, and a lift whose PR the set beat, so the page can offer
    * to make it the new one.
    */
-  logSet(input: { date?: unknown; itemId?: unknown; setIndex?: unknown; reps?: unknown; weight?: unknown; seconds?: unknown; done?: unknown }): { day: TrainingDay; newPr: { lift: string; name: string; weight: number } | null } {
+  logSet(input: { date?: unknown; itemId?: unknown; setIndex?: unknown; reps?: unknown; weight?: unknown; seconds?: unknown; done?: unknown; change?: unknown }): { day: TrainingDay; newPr: { lift: string; name: string; weight: number } | null } {
     const at = this.locate(input.date, input.itemId)
     const index = input.setIndex ?? 0
     if (typeof index !== 'number' || !Number.isInteger(index) || index < 0 || index > 40) throw new ValidationError('setIndex must be a set number')
@@ -620,11 +678,31 @@ export class TrainingStore {
       this.s.deleteSet!.run(at.date, at.item.id, index)
     } else {
       this.s.upsertSet!.run(randomUUID(), at.date, at.id, at.item.id, index, reps, weight, seconds, Date.now())
+      if (input.change === true) this.changeSet(at, index, { reps, weight, seconds })
       const lift = at.item.lift ? this.liftMap().get(at.item.lift) : undefined
       if (lift && weight !== null && reps !== null && reps >= 1 && (lift.pr === null || weight > lift.pr)) newPr = { lift: lift.id, name: lift.name, weight }
     }
     this.syncSession(at.date, at.id, at.session)
     return { day: this.day(at.date), newPr }
+  }
+
+  /**
+   * A set's reps or weight edited by hand: that day's plan changes to match,
+   * so the coach and the next schema see what the schema asked for and what
+   * the person made of it. Edited back to what the schema asks, the change
+   * goes. Only that day: later weeks are left to the coach.
+   */
+  private changeSet(
+    at: { id: string; schema: TrainingSchema; week: number; item: TrainingItem; date: string },
+    index: number,
+    v: { reps: number | null; weight: number | null; seconds: number | null },
+  ): void {
+    if (!hasSets(at.item)) return
+    const plan = this.activePlan()
+    const planned = plan ? this.plan(at.item, at.week, at.schema, this.liftMap(), this.factorOn(plan, at.date, at.item.lift))?.[index] : undefined
+    if (!planned) return
+    if (differs(planned, v)) this.s.upsertChange!.run(at.id, at.date, at.item.id, index, v.reps, v.weight, v.seconds, Date.now())
+    else this.s.deleteChange!.run(at.id, at.date, at.item.id, index)
   }
 
   /** Pick (or clear) the WOD for a session's WOD slot. */
@@ -913,6 +991,7 @@ export class TrainingStore {
     const lifts = this.liftMap()
     const sets = this.s.setsOf!.all(id) as unknown as SetRow[]
     const logged = new Map<string, SetRow>(sets.map((r) => [`${r.date}|${r.item_id}|${r.set_index}`, r]))
+    const changes = changeMap(this.s.changesOf!.all(id) as unknown as SetChangeRow[])
     const end = schemaEnd(schema, repeats)
     const last = end < today ? end : today
     const lines: string[] = [
@@ -933,17 +1012,24 @@ export class TrainingStore {
         for (const item of session.items) {
           const c = counts.get(item.id) ?? { name: item.name, planned: 0, done: 0 }
           c.planned++
-          const planned = hasSets(item) ? this.plan(item, week, schema, lifts, this.factorOn(plan, d, item.lift)) ?? [] : [null]
+          const prescribed = hasSets(item) ? this.plan(item, week, schema, lifts, this.factorOn(plan, d, item.lift)) ?? [] : [null]
+          // The person's own changes are that day's plan; the schema's prescription is kept beside them.
+          const changed = hasSets(item) ? changes.get(`${d}|${item.id}`) : undefined
+          const planned = changed ? withChanges(prescribed as PlannedSet[], changed) : prescribed
           const done = planned.map((_, k) => logged.get(`${d}|${item.id}|${k}`)).filter((r): r is SetRow => Boolean(r))
           if (done.length) { c.done++; sessionDone = true }
           counts.set(item.id, c)
-          if (item.lift && planned[0]) {
+          // Lifts every time; other sets items (accessories) when the person changed them, which says they were off.
+          if ((item.lift || changed) && planned[0]) {
             const lifted = done.filter((r) => r.weight !== null)
             const top = lifted.reduce<SetRow | null>((best, r) => (!best || r.weight! > best.weight! ? r : best), null)
             const off = lifted.filter((r) => planned[r.set_index]?.weight != null && r.weight !== planned[r.set_index]!.weight)
-            const entry = liftLines.get(item.id) ?? { name: item.name, lift: item.lift, lines: [] }
+            const entry = liftLines.get(item.id) ?? { name: item.name, lift: item.lift ?? '', lines: [] }
             const list = entry.lines
-            list.push(`  week ${week}${at?.repeat ? ' (repeat)' : ''} ${d}: planned ${describe(planned as PlannedSet[])}; done ${done.length}/${planned.length} sets${top ? `, top ${top.weight}×${top.reps ?? '?'}` : ''}${off.length ? `, ${off.length} set(s) at a different weight than planned` : ''}`)
+            const was = changed ? describe(prescribed as PlannedSet[]) : ''
+            const now = describe(planned as PlannedSet[])
+            const plannedText = changed && was !== now ? `schema had ${was}, the person changed it to ${now}` : `planned ${now}`
+            list.push(`  week ${week}${at?.repeat ? ' (repeat)' : ''} ${d}: ${plannedText}; done ${done.length}/${planned.length} sets${top ? `, top ${top.weight}×${top.reps ?? '?'}` : ''}${off.length ? `, ${off.length} set(s) at a different weight than planned` : ''}`)
             liftLines.set(item.id, entry)
           }
         }
@@ -951,7 +1037,7 @@ export class TrainingStore {
         sessionCounts.set(session.id, sc)
       }
     }
-    for (const { name, lift, lines: list } of liftLines.values()) lines.push(`${name} (${lift}):`, ...list)
+    for (const { name, lift, lines: list } of liftLines.values()) lines.push(`${name}${lift ? ` (${lift})` : ''}:`, ...list)
     lines.push('Sessions done of planned:', ...[...sessionCounts.values()].map((s) => `  ${s.title}: ${s.done}/${s.planned}`))
     lines.push('Items done of planned:', ...[...counts.values()].map((c) => `  ${c.name}: ${c.done}/${c.planned}`))
     const wods = (this.s.sessionsOf!.all(id) as unknown as SessionRow[]).filter((r) => r.wod_id).map((r) => findWod(r.wod_id!, schema.wods)?.name ?? r.wod_id)
