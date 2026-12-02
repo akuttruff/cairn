@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { ALCOHOL_KINDS, APP_ICONS, BODY_METRICS, CHARTABLE, DRINKS, MEALS, NUTRIENTS } from '../src/types.ts'
 import type {
-  AlcoholKind, AlcoholLog, DaySummary, DayView, Drink, Entry, Food, Goals,
+  AlcoholKind, AlcoholLog, DayCopy, DaySummary, DayView, Drink, Entry, Food, Goals,
   Meal, MealPreset, MealPresetItem, MeditationLog, DogWalkLog, NewEntry, Nutrients, NutrientKey, PublicSettings,
   RangeView, Settings, WaterLog, WorkoutKind, WorkoutLog, WorkoutPlan,
 } from '../src/types.ts'
@@ -207,6 +207,68 @@ export class Store {
     if (holiday) this.stmts.insertHoliday.run(date)
     else this.stmts.deleteHoliday.run(date)
     return { date, holiday }
+  }
+
+  /**
+   * Log everything from the day before onto this day again: food, water and
+   * tea, drinks, meditation and dog walks, each a new log of its own. Added
+   * to whatever the day already has, not in place of it; the holiday mark
+   * and workouts (the Train tab's) are not copied. All or nothing, and an
+   * error if the day before has nothing to copy. The ids come back so the
+   * copy can be undone.
+   */
+  copyFromYesterday(date: string): DayCopy {
+    if (!isDateString(date)) throw new ValidationError('date must be YYYY-MM-DD')
+    const from = addDays(date, -1)
+    const entries = (this.stmts.selectEntriesByDate.all(from) as unknown as EntryRow[]).map(entryFromRow)
+      .sort((a, b) => a.createdAt - b.createdAt)
+    // The logs come newest first; copy them oldest first, so the copies keep the same order.
+    const oldestFirst = <T>(rows: unknown[]): T[] => [...(rows as T[])].reverse()
+    const water = oldestFirst<WaterLogRow>(this.stmts.selectWaterByDate.all(from))
+    const alcohol = oldestFirst<AlcoholLogRow>(this.stmts.selectAlcoholByDate.all(from))
+    const meditation = oldestFirst<MeditationLogRow>(this.stmts.selectMeditationByDate.all(from))
+    const dogWalks = oldestFirst<DogWalkLogRow>(this.stmts.selectDogWalksByDate.all(from))
+    if (!entries.length && !water.length && !alcohol.length && !meditation.length && !dogWalks.length) {
+      throw new ValidationError('Nothing was logged the day before')
+    }
+    // Each copy a millisecond apart, so their order holds.
+    const now = Date.now()
+    let tick = 0
+    const stamp = (): number => now + tick++
+    const copy: DayCopy = { date, from, entries: [], water: [], alcohol: [], meditation: [], dogWalks: [] }
+    this.db.exec('BEGIN')
+    try {
+      for (const e of entries) {
+        const c: Entry = { ...e, id: randomUUID(), date, createdAt: stamp() }
+        this.stmts.insertEntry.run(c.id, ...entryColumnParams(c))
+        copy.entries.push(c.id)
+      }
+      for (const r of water) {
+        const id = randomUUID()
+        this.stmts.insertWater.run(id, date, r.ounces, r.drink, stamp())
+        copy.water.push(id)
+      }
+      for (const r of alcohol) {
+        const id = randomUUID()
+        this.stmts.insertAlcohol.run(id, date, r.kind, stamp())
+        copy.alcohol.push(id)
+      }
+      for (const r of meditation) {
+        const id = randomUUID()
+        this.stmts.insertMeditation.run(id, date, r.minutes, r.note, stamp())
+        copy.meditation.push(id)
+      }
+      for (const r of dogWalks) {
+        const id = randomUUID()
+        this.stmts.insertDogWalk.run(id, date, r.miles, stamp())
+        copy.dogWalks.push(id)
+      }
+      this.db.exec('COMMIT')
+    } catch (err) {
+      this.db.exec('ROLLBACK')
+      throw err
+    }
+    return copy
   }
 
   /**

@@ -122,6 +122,17 @@ describe('a week or month at a glance', () => {
     expect((await call('PUT', `/api/holiday/${DAY}`, { holiday: 'yes' })).status).toBe(400)
   })
 
+  it('copies the day before onto a day', async () => {
+    await logBanana()
+    const next = '2026-09-27'
+    const res = await call('POST', `/api/day/${next}/copy-from-yesterday`)
+    expect(res.status).toBe(201)
+    expect(res.body).toMatchObject({ date: next, from: DAY })
+    expect((res.body.entries as string[])).toHaveLength(1)
+    expect(((await call('GET', `/api/day/${next}`)).body.entries as unknown[])).toHaveLength(1)
+    expect((await call('POST', '/api/day/2026-01-01/copy-from-yesterday')).status).toBe(400)
+  })
+
   it('rejects a bad or backwards range the same way a bad day does', async () => {
     expect((await call('GET', '/api/range?start=nope&end=2026-09-27')).status).toBe(400)
     expect((await call('GET', '/api/range?start=2026-09-27&end=2026-09-25')).status).toBe(400)

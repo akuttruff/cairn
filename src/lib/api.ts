@@ -1,5 +1,5 @@
 import type {
-  DayView, Entry, Food, Goals, LabelReading, Meal, MealPreset, MealPresetItem, NewEntry, Nutrients, PublicSettings, RangeNotes, RangeView, Serving,
+  DayCopy, DayView, Entry, Food, Goals, LabelReading, Meal, MealPreset, MealPresetItem, NewEntry, Nutrients, PublicSettings, RangeNotes, RangeView, Serving,
   AlcoholKind, AlcoholLog, AppIcon, ChartKey, CoachMessage, CoachStatus, Drink, Equipment, GenerateStatus, Lift, ProgressSeries, SchemaOverview, SchemaSummary, TrainingDay, WaterLog, LmModelOption, MeditationLog, DogWalkLog, WorkoutKindDef, WorkoutPlan,
 } from '../types.ts'
 import { noReply, reachFetch } from './reach.ts'
@@ -62,6 +62,9 @@ export const api = {
   /** Mark a day as a holiday (its food kept out of week and month numbers), or not. */
   setHoliday: (date: string, holiday: boolean) =>
     request<{ date: string; holiday: boolean }>('PUT', `/api/holiday/${encodeURIComponent(date)}`, { holiday }),
+  /** Log everything from the day before onto this day too (food, water, drinks, meditation, dog walks). */
+  copyFromYesterday: (date: string) =>
+    request<DayCopy>('POST', `/api/day/${encodeURIComponent(date)}/copy-from-yesterday`),
   addEntry: (entry: NewEntry) => request<Entry>('POST', '/api/entries', entry),
   updateEntry: (id: string, patch: {
     grams?: number; quantity?: number; meal?: Meal; name?: string; nutrients?: Nutrients; perUnit?: Nutrients

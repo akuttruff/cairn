@@ -175,6 +175,9 @@ button:disabled { opacity: 0.45; cursor: default; }
   border: 1px solid var(--line); background: none; color: var(--paper-dim); font-size: 13px;
 }
 .holiday-toggle.on { border-color: var(--amber); color: var(--amber); }
+/* The day's chips, top right: Holiday, and Copy from yesterday. */
+.day-actions { flex: none; align-self: flex-start; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.day-actions .holiday-toggle:disabled { opacity: 0.5; }
 .totals.holiday .cal-left { color: var(--amber); }
 .totals.holiday .bar-fill { opacity: 0.55; }
 

@@ -1315,6 +1315,38 @@ describe('ranges', () => {
     expect(() => store.setHoliday(D1, 'yes')).toThrow(/true or false/)
   })
 
+  it('copies the day before onto a day, in order, beside what it already has; and the holiday stays put', () => {
+    store.addEntry(banana({ date: D1, meal: 'breakfast' }))
+    store.addEntry(banana({ date: D1, meal: 'lunch', name: 'Second banana', grams: 50 }))
+    store.addWater(D1, 16)
+    store.addWater(D1, 8, 'tea')
+    store.addAlcohol(D1, 'wine')
+    store.addMeditation({ date: D1, minutes: 12, note: 'sit' })
+    store.addDogWalk({ date: D1, miles: 1.5 })
+    store.setHoliday(D1, true)
+    store.addEntry(banana({ date: D2, meal: 'dinner', name: 'Already there' }))
+
+    const copy = store.copyFromYesterday(D2)
+    expect(copy).toMatchObject({ date: D2, from: D1 })
+    expect([copy.entries, copy.water, copy.alcohol, copy.meditation, copy.dogWalks].map((ids) => ids.length)).toEqual([2, 2, 1, 1, 1])
+
+    const day = store.getDay(D2)
+    expect(day.entries.map((e) => e.name)).toEqual(['Bananas, raw', 'Second banana', 'Already there'])
+    expect(day.totals.calories).toBe(store.getDay(D1).totals.calories + 105)
+    expect(day.water).toMatchObject({ ounces: 24, tea: 8 })
+    expect(day.alcohol.byKind.wine).toBe(1)
+    expect(day.meditation.sessions).toMatchObject([{ minutes: 12, note: 'sit' }])
+    expect(day.dog.miles).toBe(1.5)
+    expect(day.holiday).toBe(false)
+    // The day before is left as it was.
+    expect(store.getDay(D1).entries).toHaveLength(2)
+  })
+
+  it('refuses to copy from an empty day before, or onto a malformed date', () => {
+    expect(() => store.copyFromYesterday(D2)).toThrow(/Nothing was logged/)
+    expect(() => store.copyFromYesterday('nope')).toThrow(ValidationError)
+  })
+
   it('rejects a malformed or backwards range', () => {
     expect(() => store.getRange('not-a-date', D3)).toThrow(ValidationError)
     expect(() => store.getRange(D1, 'nope')).toThrow(ValidationError)

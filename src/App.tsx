@@ -86,6 +86,37 @@ export default function App() {
     setTrainMode('today')
   }
 
+  const [copying, setCopying] = useState(false)
+  /** Log the day before's food, water, drinks, meditation and walks onto this day too; Undo deletes the copies. */
+  const copyFromYesterday = async (date: string): Promise<void> => {
+    if (copying) return
+    setCopying(true)
+    try {
+      const copy = await api.copyFromYesterday(date)
+      refresh()
+      void range?.refresh()
+      const count = copy.entries.length + copy.water.length + copy.alcohol.length + copy.meditation.length + copy.dogWalks.length
+      toast(`Copied ${count} ${count === 1 ? 'log' : 'logs'} from yesterday`, {
+        action: {
+          label: 'Undo',
+          onClick: () => {
+            void Promise.all([
+              ...copy.entries.map((id) => api.deleteEntry(id)),
+              ...copy.water.map((id) => api.deleteWater(id)),
+              ...copy.alcohol.map((id) => api.deleteAlcohol(id)),
+              ...copy.meditation.map((id) => api.deleteMeditation(id)),
+              ...copy.dogWalks.map((id) => api.deleteDogWalk(id)),
+            ]).then(() => { refresh(); void range?.refresh() }, (err: Error) => { toast.error(err.message); refresh() })
+          },
+        },
+      })
+    } catch (err) {
+      toast.error((err as Error).message)
+    } finally {
+      setCopying(false)
+    }
+  }
+
   /** A range chart's bar was tapped: go look at that day. */
   const selectDay = (date: string): void => {
     day.setDate(date)
@@ -151,6 +182,8 @@ export default function App() {
                   onHolidayChange={(on) => {
                     api.setHoliday(day.date, on).then(() => { refresh(); void range?.refresh() }, (err: Error) => toast.error(err.message))
                   }}
+                  copying={copying}
+                  onCopyYesterday={() => void copyFromYesterday(day.date)}
                 />
                 <WaterTracker date={day.date} water={view.water} onLogged={refresh} />
                 <AlcoholTracker date={day.date} alcohol={view.alcohol} onLogged={refresh} />

@@ -255,6 +255,17 @@ export interface DogWalkLog {
   createdAt: number
 }
 
+/** What "Copy from yesterday" logged on `date` from `from`: the new logs' ids, by kind, so it can be undone. */
+export interface DayCopy {
+  date: string
+  from: string
+  entries: string[]
+  water: string[]
+  alcohol: string[]
+  meditation: string[]
+  dogWalks: string[]
+}
+
 export interface DayView extends DayTotals {
   date: string
   entries: Entry[]

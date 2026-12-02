@@ -138,6 +138,10 @@ export function createApi(options: ApiOptions = {}) {
       return json(res, 200, store.setHoliday(decodeURIComponent(m[1]!), body.holiday))
     }
 
+    if ((m = /^\/api\/day\/([^/]+)\/copy-from-yesterday$/.exec(p)) && method === 'POST') {
+      return json(res, 201, store.copyFromYesterday(decodeURIComponent(m[1]!)))
+    }
+
     if (p === '/api/range' && method === 'GET') {
       const start = url.searchParams.get('start') || ''
       const end = url.searchParams.get('end') || ''

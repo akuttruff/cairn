@@ -13,6 +13,10 @@ interface TotalsProps extends DayTotals {
   holiday?: boolean
   /** Flip the holiday mark. No toggle is shown without it. */
   onHolidayChange?: (holiday: boolean) => void
+  /** Log everything from the day before onto this day too. No button is shown without it. */
+  onCopyYesterday?: () => void
+  /** A copy is under way: the button waits. */
+  copying?: boolean
 }
 
 /** The grid under the calories: the floors to reach first, then carbs, counted with no goal. */
@@ -41,7 +45,7 @@ function Partial({ count }: { count: number }) {
  * with a line giving the figure. Nothing is added to the total. The Alcohol
  * card's drink count is a separate tally and plays no part here.
  */
-export default function Totals({ totals, missing, goals, alcoholCalories = 0, holiday = false, onHolidayChange }: TotalsProps) {
+export default function Totals({ totals, missing, goals, alcoholCalories = 0, holiday = false, onHolidayChange, onCopyYesterday, copying = false }: TotalsProps) {
   const cal = totals.calories
   const calStatus = goalStatus('calories', cal, goals.calories)
   const alcohol = Math.round(Math.min(Math.max(0, alcoholCalories), Math.max(0, cal)))
@@ -59,16 +63,31 @@ export default function Totals({ totals, missing, goals, alcoholCalories = 0, ho
             {holiday ? 'Holiday · not in week or month averages' : calStatus.text}
           </div>
         </div>
-        {onHolidayChange && (
-          <button
-            type="button"
-            className={`holiday-toggle${holiday ? ' on' : ''}`}
-            aria-pressed={holiday}
-            onClick={() => onHolidayChange(!holiday)}
-            title={holiday ? 'Count this day again' : "Leave this day's food out of week and month averages"}
-          >
-            Holiday
-          </button>
+        {(onHolidayChange || onCopyYesterday) && (
+          <div className="day-actions">
+            {onCopyYesterday && (
+              <button
+                type="button"
+                className="holiday-toggle"
+                disabled={copying}
+                onClick={onCopyYesterday}
+                title="Log everything from the day before onto this day too: food, water, drinks, meditation and dog walks"
+              >
+                Copy from yesterday
+              </button>
+            )}
+            {onHolidayChange && (
+              <button
+                type="button"
+                className={`holiday-toggle${holiday ? ' on' : ''}`}
+                aria-pressed={holiday}
+                onClick={() => onHolidayChange(!holiday)}
+                title={holiday ? 'Count this day again' : "Leave this day's food out of week and month averages"}
+              >
+                Holiday
+              </button>
+            )}
+          </div>
         )}
       </div>
       <Bar value={cal} range={goals.calories} kind="calories" part={alcohol} partLabel="from alcohol" />

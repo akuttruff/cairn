@@ -137,6 +137,24 @@ describe('App', () => {
     expect(screen.getByRole('button', { name: 'Holiday' })).toHaveAttribute('aria-pressed', 'true')
   })
 
+  it('copies yesterday onto the day, and Undo deletes the copies', async () => {
+    const user = userEvent.setup()
+    const calls = stubApi({
+      [`GET /api/day/${TODAY}`]: day([entry()]),
+      [`POST /api/day/${TODAY}/copy-from-yesterday`]: {
+        date: TODAY, from: addDays(TODAY, -1), entries: ['e1', 'e2'], water: ['w1'], alcohol: [], meditation: [], dogWalks: ['d1'],
+      },
+    })
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: 'Copy from yesterday' }))
+    expect(calls.find((c) => c.method === 'POST')).toMatchObject({ url: `/api/day/${TODAY}/copy-from-yesterday` })
+    expect(await screen.findByText('Copied 4 logs from yesterday')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Undo' }))
+    await waitFor(() => expect(calls.filter((c) => c.method === 'DELETE').map((c) => c.url)).toEqual([
+      '/api/entries/e1', '/api/entries/e2', '/api/water/w1', '/api/dog-walks/d1',
+    ]))
+  })
+
   it('totals each meal\u2019s macros beside its calories, not just the calories', async () => {
     const two = [entry(), entry({ id: 'e2', name: 'Banana', nutrients: { calories: 105, protein: 1.3, fat: 0.4, carbs: 27, fiber: 3.1 } })]
     stubApi({ [`GET /api/day/${TODAY}`]: day(two) })
