@@ -273,6 +273,8 @@ export interface DayView extends DayTotals {
   goals: ResolvedGoals
   /** Marked as a holiday: its food still shows here, but weeks and months leave it out -- see RangeView. */
   holiday: boolean
+  /** What each meal had the day before (meals with nothing are left out), for its "Copy from yesterday". */
+  yesterday?: Partial<Record<Meal, { count: number; calories: number }>>
   water: {
     /** Total logged for this day, tea included. */
     ounces: number

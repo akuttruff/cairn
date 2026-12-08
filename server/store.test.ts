@@ -1342,6 +1342,22 @@ describe('ranges', () => {
     expect(store.getDay(D1).entries).toHaveLength(2)
   })
 
+  it('copies just one meal\'s food when asked, and says what each meal had the day before', () => {
+    store.addEntry(banana({ date: D1, meal: 'breakfast' }))
+    store.addEntry(banana({ date: D1, meal: 'lunch', name: 'Lunch banana', grams: 50 }))
+    store.addEntry(banana({ date: D1, meal: 'lunch', name: 'Second lunch banana', grams: 50 }))
+    store.addWater(D1, 16)
+    expect(store.getDay(D2).yesterday).toEqual({ breakfast: { count: 1, calories: 105 }, lunch: { count: 2, calories: 89 } })
+
+    const copy = store.copyFromYesterday(D2, 'lunch')
+    expect([copy.entries.length, copy.water.length]).toEqual([2, 0])
+    const day = store.getDay(D2)
+    expect(day.entries.map((e) => [e.meal, e.name])).toEqual([['lunch', 'Lunch banana'], ['lunch', 'Second lunch banana']])
+    expect(day.water.ounces).toBe(0)
+    expect(() => store.copyFromYesterday(D2, 'dinner')).toThrow(/Nothing was logged for dinner/)
+    expect(() => store.copyFromYesterday(D2, 'brunch')).toThrow(/meal must be one of/)
+  })
+
   it('refuses to copy from an empty day before, or onto a malformed date', () => {
     expect(() => store.copyFromYesterday(D2)).toThrow(/Nothing was logged/)
     expect(() => store.copyFromYesterday('nope')).toThrow(ValidationError)

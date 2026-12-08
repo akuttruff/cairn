@@ -131,6 +131,9 @@ describe('a week or month at a glance', () => {
     expect((res.body.entries as string[])).toHaveLength(1)
     expect(((await call('GET', `/api/day/${next}`)).body.entries as unknown[])).toHaveLength(1)
     expect((await call('POST', '/api/day/2026-01-01/copy-from-yesterday')).status).toBe(400)
+    const lunch = await call('POST', `/api/day/${next}/copy-from-yesterday`, { meal: 'lunch' })
+    expect(lunch.status).toBe(400)
+    expect(lunch.body.error).toMatch(/Nothing was logged for lunch/)
   })
 
   it('rejects a bad or backwards range the same way a bad day does', async () => {

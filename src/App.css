@@ -452,6 +452,17 @@ button:disabled { opacity: 0.45; cursor: default; }
   font-size: 13.5px;
   padding: 4px 2px;
 }
+/* An empty meal that had food yesterday: one tap logs it again. */
+.meal-copy {
+  display: flex; align-items: center; gap: 8px; width: 100%; text-align: left;
+  background: none; border: 1px dashed var(--line); border-radius: var(--radius);
+  color: var(--paper-dim); font-size: 13.5px; padding: 9px 10px; margin: 8px 0 4px;
+}
+.meal-copy svg { color: var(--moss); flex: none; }
+.meal-copy-label { color: var(--moss); }
+.meal-copy-sub { margin-left: auto; font-family: var(--mono); font-size: 11px; white-space: nowrap; }
+.meal-copy:disabled { opacity: 0.55; }
+.meal-copy:active { background: var(--bg-raised); }
 
 .entry, .food-row {
   display: flex;

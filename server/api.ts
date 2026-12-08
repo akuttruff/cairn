@@ -139,7 +139,8 @@ export function createApi(options: ApiOptions = {}) {
     }
 
     if ((m = /^\/api\/day\/([^/]+)\/copy-from-yesterday$/.exec(p)) && method === 'POST') {
-      return json(res, 201, store.copyFromYesterday(decodeURIComponent(m[1]!)))
+      const body = await readBody(req) as { meal?: unknown }
+      return json(res, 201, store.copyFromYesterday(decodeURIComponent(m[1]!), body.meal))
     }
 
     if (p === '/api/range' && method === 'GET') {

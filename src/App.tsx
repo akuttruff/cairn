@@ -25,7 +25,7 @@ import useRange from './hooks/useRange.ts'
 import useTraining from './hooks/useTraining.ts'
 import useTrainWeek from './hooks/useTrainWeek.ts'
 import { addDays, alcoholCaloriesLogged, localDate, mealForHour, mondayOf } from './lib/nutrition.ts'
-import { dayLabel } from './lib/format.ts'
+import { MEAL_LABELS, dayLabel } from './lib/format.ts'
 import { api } from './lib/api.ts'
 import type { Entry, Meal } from './types.ts'
 import './App.css'
@@ -87,16 +87,22 @@ export default function App() {
   }
 
   const [copying, setCopying] = useState(false)
-  /** Log the day before's food, water, drinks, meditation and walks onto this day too; Undo deletes the copies. */
-  const copyFromYesterday = async (date: string): Promise<void> => {
+  /**
+   * Log the day before's food, water, drinks, meditation and walks onto this
+   * day too -- or, given a meal, just that meal's food. Undo deletes the copies.
+   */
+  const copyFromYesterday = async (date: string, meal?: Meal): Promise<void> => {
     if (copying) return
     setCopying(true)
     try {
-      const copy = await api.copyFromYesterday(date)
+      const copy = await api.copyFromYesterday(date, meal)
       refresh()
       void range?.refresh()
       const count = copy.entries.length + copy.water.length + copy.alcohol.length + copy.meditation.length + copy.dogWalks.length
-      toast(`Copied ${count} ${count === 1 ? 'log' : 'logs'} from yesterday`, {
+      const what = meal
+        ? `${count} ${MEAL_LABELS[meal].toLowerCase()} ${count === 1 ? 'item' : 'items'}`
+        : `${count} ${count === 1 ? 'log' : 'logs'}`
+      toast(`Copied ${what} from yesterday`, {
         action: {
           label: 'Undo',
           onClick: () => {
@@ -191,6 +197,8 @@ export default function App() {
                 <DogWalkTracker date={day.date} dog={view.dog} onLogged={refresh} />
                 <MealList
                   entries={view.entries}
+                  yesterday={view.yesterday}
+                  onCopyYesterday={(m) => copyFromYesterday(day.date, m)}
                   onOpen={(e) => { setEditing(e); open('entry') }}
                   onAdd={(m) => { setAddMeal(m); open('add') }}
                   onDeleteMany={async (chosen) => {

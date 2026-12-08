@@ -62,9 +62,9 @@ export const api = {
   /** Mark a day as a holiday (its food kept out of week and month numbers), or not. */
   setHoliday: (date: string, holiday: boolean) =>
     request<{ date: string; holiday: boolean }>('PUT', `/api/holiday/${encodeURIComponent(date)}`, { holiday }),
-  /** Log everything from the day before onto this day too (food, water, drinks, meditation, dog walks). */
-  copyFromYesterday: (date: string) =>
-    request<DayCopy>('POST', `/api/day/${encodeURIComponent(date)}/copy-from-yesterday`),
+  /** Log everything from the day before onto this day too (food, water, drinks, meditation, dog walks); with a meal, just that meal's food. */
+  copyFromYesterday: (date: string, meal?: Meal) =>
+    request<DayCopy>('POST', `/api/day/${encodeURIComponent(date)}/copy-from-yesterday`, meal ? { meal } : {}),
   addEntry: (entry: NewEntry) => request<Entry>('POST', '/api/entries', entry),
   updateEntry: (id: string, patch: {
     grams?: number; quantity?: number; meal?: Meal; name?: string; nutrients?: Nutrients; perUnit?: Nutrients

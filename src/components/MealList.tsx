@@ -1,10 +1,10 @@
 import { useState } from 'react'
-import { Check } from 'lucide-react'
+import { Check, Copy } from 'lucide-react'
 import { MEALS } from '../types.ts'
 import { MEAL_LABELS, fmt, fmtGrams } from '../lib/format.ts'
 import { sumNutrients } from '../lib/nutrition.ts'
 import { describeAmount } from '../lib/units.ts'
-import type { Entry, Meal } from '../types.ts'
+import type { DayView, Entry, Meal } from '../types.ts'
 
 interface MealListProps {
   entries: Entry[]
@@ -12,9 +12,24 @@ interface MealListProps {
   onAdd: (meal: Meal) => void
   /** Select mode: remove the chosen entries in one go. */
   onDeleteMany?: (entries: Entry[]) => Promise<void>
+  /** What each meal had the day before. A meal with nothing yet today and something yesterday offers to copy it. */
+  yesterday?: DayView['yesterday']
+  /** Log the day before's food for this meal onto the day. */
+  onCopyYesterday?: (meal: Meal) => Promise<void>
 }
 
-export default function MealList({ entries, onOpen, onAdd, onDeleteMany }: MealListProps) {
+export default function MealList({ entries, onOpen, onAdd, onDeleteMany, yesterday, onCopyYesterday }: MealListProps) {
+  // The meal being copied into, so its row waits and can't be tapped twice.
+  const [copying, setCopying] = useState<Meal | null>(null)
+  const copy = async (meal: Meal): Promise<void> => {
+    if (!onCopyYesterday || copying) return
+    setCopying(meal)
+    try {
+      await onCopyYesterday(meal)
+    } finally {
+      setCopying(null)
+    }
+  }
   // Select mode: null when off, else the chosen entry ids. Tapping a row
   // then ticks it instead of opening it.
   const [selected, setSelected] = useState<Set<string> | null>(null)
@@ -62,6 +77,8 @@ export default function MealList({ entries, onOpen, onAdd, onDeleteMany }: MealL
       {MEALS.map((meal) => {
         const items = entries.filter((e) => e.meal === meal)
         const total = sumNutrients(items.map((e) => e.nutrients))
+        // Only into an empty meal: copied on top of what's there, it would log the same food twice.
+        const before = onCopyYesterday && !selecting && items.length === 0 ? yesterday?.[meal] : undefined
         return (
           <section key={meal} className="meal" aria-label={MEAL_LABELS[meal]}>
             <div className="meal-head">
@@ -80,6 +97,21 @@ export default function MealList({ entries, onOpen, onAdd, onDeleteMany }: MealL
                 </button>
               )}
             </div>
+            {before && (
+              <button
+                type="button"
+                className="meal-copy"
+                disabled={copying !== null}
+                onClick={() => void copy(meal)}
+                aria-label={`Copy ${MEAL_LABELS[meal]} from yesterday`}
+              >
+                <Copy size={14} aria-hidden="true" />
+                <span className="meal-copy-label">{copying === meal ? 'Copying…' : 'Copy from yesterday'}</span>
+                <span className="meal-copy-sub">
+                  {before.count} {before.count === 1 ? 'item' : 'items'} · {fmt('calories', before.calories)} kcal
+                </span>
+              </button>
+            )}
             {items.map((e) => (
               <button
                 type="button"

@@ -193,7 +193,14 @@ export class Store {
     const dog = this.getDogWalks(date, goals.dogWalks, goals.walkMiles)
     const body = this.getBody(date)
     const holiday = !!this.stmts.selectHoliday.get(date)
-    return { date, entries, goals, holiday, water, alcohol, workouts, meditation, dog, body, ...sumDay(entries) }
+    // What each meal had the day before, for its "Copy from yesterday".
+    const yesterday: DayView['yesterday'] = {}
+    for (const e of (this.stmts.selectEntriesByDate.all(addDays(date, -1)) as unknown as EntryRow[]).map(entryFromRow)) {
+      const m = (yesterday[e.meal] ??= { count: 0, calories: 0 })
+      m.count++
+      m.calories += e.nutrients.calories ?? 0
+    }
+    return { date, entries, goals, holiday, water, alcohol, workouts, meditation, dog, body, yesterday, ...sumDay(entries) }
   }
 
   /**
@@ -216,20 +223,25 @@ export class Store {
    * and workouts (the Train tab's) are not copied. All or nothing, and an
    * error if the day before has nothing to copy. The ids come back so the
    * copy can be undone.
+   *
+   * With a meal, only that meal's food: the copy a meal's own "Copy from
+   * yesterday" makes.
    */
-  copyFromYesterday(date: string): DayCopy {
+  copyFromYesterday(date: string, meal?: unknown): DayCopy {
     if (!isDateString(date)) throw new ValidationError('date must be YYYY-MM-DD')
+    if (meal !== undefined && !MEALS.includes(meal as Meal)) throw new ValidationError(`meal must be one of ${MEALS.join(', ')}`)
     const from = addDays(date, -1)
     const entries = (this.stmts.selectEntriesByDate.all(from) as unknown as EntryRow[]).map(entryFromRow)
+      .filter((e) => meal === undefined || e.meal === meal)
       .sort((a, b) => a.createdAt - b.createdAt)
     // The logs come newest first; copy them oldest first, so the copies keep the same order.
-    const oldestFirst = <T>(rows: unknown[]): T[] => [...(rows as T[])].reverse()
+    const oldestFirst = <T>(rows: unknown[]): T[] => (meal === undefined ? [...(rows as T[])].reverse() : [])
     const water = oldestFirst<WaterLogRow>(this.stmts.selectWaterByDate.all(from))
     const alcohol = oldestFirst<AlcoholLogRow>(this.stmts.selectAlcoholByDate.all(from))
     const meditation = oldestFirst<MeditationLogRow>(this.stmts.selectMeditationByDate.all(from))
     const dogWalks = oldestFirst<DogWalkLogRow>(this.stmts.selectDogWalksByDate.all(from))
     if (!entries.length && !water.length && !alcohol.length && !meditation.length && !dogWalks.length) {
-      throw new ValidationError('Nothing was logged the day before')
+      throw new ValidationError(meal === undefined ? 'Nothing was logged the day before' : `Nothing was logged for ${meal} the day before`)
     }
     // Each copy a millisecond apart, so their order holds.
     const now = Date.now()

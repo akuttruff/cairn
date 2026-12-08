@@ -155,6 +155,26 @@ describe('App', () => {
     ]))
   })
 
+  it('offers yesterday\'s food in an empty meal, and copies just that meal', async () => {
+    const user = userEvent.setup()
+    const calls = stubApi({
+      [`GET /api/day/${TODAY}`]: day([entry()], { yesterday: { breakfast: { count: 2, calories: 400 }, lunch: { count: 3, calories: 640 } } }),
+      [`POST /api/day/${TODAY}/copy-from-yesterday`]: {
+        date: TODAY, from: addDays(TODAY, -1), entries: ['e1', 'e2', 'e3'], water: [], alcohol: [], meditation: [], dogWalks: [],
+      },
+    })
+    render(<App />)
+    // Breakfast already has food: no offer there, so nothing is logged twice.
+    const breakfast = await screen.findByRole('region', { name: 'Breakfast' })
+    expect(within(breakfast).queryByRole('button', { name: /from yesterday/ })).not.toBeInTheDocument()
+    const lunch = screen.getByRole('region', { name: 'Lunch' })
+    expect(within(lunch).getByText('3 items · 640 kcal')).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'Dinner' })).queryByRole('button', { name: /from yesterday/ })).not.toBeInTheDocument()
+    await user.click(within(lunch).getByRole('button', { name: 'Copy Lunch from yesterday' }))
+    expect(calls.find((c) => c.method === 'POST')).toMatchObject({ url: `/api/day/${TODAY}/copy-from-yesterday`, body: { meal: 'lunch' } })
+    expect(await screen.findByText('Copied 3 lunch items from yesterday')).toBeInTheDocument()
+  })
+
   it('totals each meal\u2019s macros beside its calories, not just the calories', async () => {
     const two = [entry(), entry({ id: 'e2', name: 'Banana', nutrients: { calories: 105, protein: 1.3, fat: 0.4, carbs: 27, fiber: 3.1 } })]
     stubApi({ [`GET /api/day/${TODAY}`]: day(two) })
