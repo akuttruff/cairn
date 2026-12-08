@@ -47,19 +47,27 @@ function LastLine({ item, last, date }: { item: ResolvedItem; last: LastTime; da
 
 export default function SessionCard({ date, session, kinds, onDay, onShuffle }: SessionCardProps) {
   const { Icon } = kindView(kinds, session.kind)
+  // A session of only optional items is done when any one of them is: a choice, not extras.
+  // So it reads as one ("pick one" when there's more than one) rather than as items to skip.
+  const choice = session.items.every((i) => i.optional)
   const done = session.items.filter((i) => i.done).length
+  const count = choice ? `${done > 0 ? 1 : 0}/1` : `${done}/${session.items.length}`
   return (
     <section className="water-card session-card" aria-label={session.title}>
       <div className="water-head">
-        <span className="session-title"><Icon size={16} aria-hidden="true" /> {session.title}{session.optional && <span className="badge">optional</span>}</span>
-        <span className={`session-count${session.done ? ' done' : ''}`}>{done}/{session.items.length}</span>
+        <span className="session-title">
+          <Icon size={16} aria-hidden="true" /> {session.title}
+          {session.optional && <span className="badge">optional</span>}
+          {choice && session.items.length > 1 && <span className="badge">pick one</span>}
+        </span>
+        <span className={`session-count${session.done ? ' done' : ''}`}>{count}</span>
       </div>
-      {session.items.map((item) => <Item key={item.id} date={date} item={item} onDay={onDay} onShuffle={onShuffle} />)}
+      {session.items.map((item) => <Item key={item.id} date={date} item={item} choice={choice} onDay={onDay} onShuffle={onShuffle} />)}
     </section>
   )
 }
 
-function Item({ date, item, onDay, onShuffle }: { date: string; item: ResolvedItem; onDay: (day: TrainingDay) => void; onShuffle: () => void }) {
+function Item({ date, item, choice, onDay, onShuffle }: { date: string; item: ResolvedItem; choice: boolean; onDay: (day: TrainingDay) => void; onShuffle: () => void }) {
   const [showNotes, setShowNotes] = useState(false)
 
   /** Tick or untick the item's single box (a check, the minutes, a WOD). */
@@ -74,7 +82,7 @@ function Item({ date, item, onDay, onShuffle }: { date: string; item: ResolvedIt
   return (
     <div className={`plan-item${item.done ? ' done' : ''}`}>
       <div className="plan-item-head">
-        <span className="plan-item-name">{item.name}{item.optional && <span className="badge">optional</span>}</span>
+        <span className="plan-item-name">{item.name}{item.optional && !choice && <span className="badge">optional</span>}</span>
         {item.type === 'minutes' && item.minutes !== undefined && <span className="plan-item-meta">{item.minutes} min</span>}
         {item.type === 'minutes' && item.minutesDone !== undefined && item.minutesDone !== item.minutes && (
           <span className="set-did">did {item.minutesDone} min</span>

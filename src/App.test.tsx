@@ -2271,6 +2271,19 @@ describe('App', () => {
       expect(screen.getByText(/Hang from the bar with straight arms/)).toBeInTheDocument()
     })
 
+    it('shows a session of only optional items as a choice: pick one, with no optional tags', async () => {
+      const ride = (id: string, name: string, minutes: number, done = false) => ({ id, name, type: 'minutes' as const, minutes, optional: true, done })
+      const bike = { id: 'bike', title: 'Bike', kind: 'cycling', done: true, items: [ride('zone2', 'Zone 2 ride', 45, true), ride('intervals', 'Bike intervals', 25)] }
+      const legs = training().sessions[0]!
+      await openTrain({ 'GET /api/training': training({ sessions: [{ ...legs, items: [...legs.items, { id: 'extra', name: 'Calf raises', type: 'check', optional: true, done: false }] }, bike] }) })
+      const card = await screen.findByRole('region', { name: 'Bike' })
+      expect(within(card).getByText('pick one')).toBeInTheDocument()
+      expect(within(card).queryByText('optional')).not.toBeInTheDocument()
+      expect(within(card).getByText('1/1')).toBeInTheDocument()
+      // An optional extra beside required work is still marked optional.
+      expect(within(screen.getByRole('region', { name: 'Legs' })).getByText('optional')).toBeInTheDocument()
+    })
+
     it('keeps the day on screen, faded and untappable, while the next one loads', async () => {
       let release!: () => void
       const next = new Promise<TrainingDay>((r) => { release = () => r(training({ date: addDays(TODAY, 1) })) })
