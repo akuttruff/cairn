@@ -806,7 +806,7 @@ describe('water', () => {
 describe('workouts', () => {
   it('starts empty, against the weekly goal', () => {
     expect(store.getDay(DAY).workouts).toEqual({
-      sessions: [], minutes: 0, weekStart: mondayOf(DAY), planIsCustom: false, kinds: DEFAULT_WORKOUT_KINDS,
+      sessions: [], minutes: 0, weekStart: mondayOf(DAY), planIsCustom: false, planFromSchema: false, kinds: DEFAULT_WORKOUT_KINDS,
       plan: { wod: 2, weightlifting: 2, run: 0, cycling: 0, yoga: 4, pilates: 1 },
       weekByKind: { wod: 0, weightlifting: 0, run: 0, cycling: 0, yoga: 0, pilates: 0 },
       weekTotal: 0, weekGoal: 9, lastLogId: null, weekSessions: [], planned: [], fromPlan: [],

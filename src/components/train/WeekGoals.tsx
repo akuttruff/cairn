@@ -14,7 +14,7 @@ interface WeekGoalsProps {
  * only; the default stays in Settings for every other week.
  */
 export default function WeekGoals({ workouts, onSaved }: WeekGoalsProps) {
-  const { kinds, plan, planIsCustom, weekStart } = workouts
+  const { kinds, plan, planIsCustom, planFromSchema, weekStart } = workouts
   const [draft, setDraft] = useState<WorkoutPlan | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -41,6 +41,7 @@ export default function WeekGoals({ workouts, onSaved }: WeekGoalsProps) {
           <Pencil size={13} aria-hidden="true" /> This week&apos;s goals
         </button>
         {planIsCustom && <span className="plan-tag">own plan</span>}
+        {!planIsCustom && planFromSchema && <span className="plan-tag">from your training plan</span>}
       </div>
     )
   }

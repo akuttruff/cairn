@@ -101,6 +101,18 @@ describe('training schemas', () => {
     expect(store.training.lifts().map((l) => [l.id, l.pr])).toEqual([['squat', 100], ['press', 60]])
   })
 
+  it('sets each week\'s workout goals from what the schema has that week, unless the week has its own', () => {
+    // Week 1: Monday legs, Wednesday press and a WOD, Thursday a ride.
+    const week = store.planForWeek(MON)
+    expect(week).toMatchObject({ custom: false, fromSchema: true, plan: { weightlifting: 2, wod: 1, cycling: 1, yoga: 0, pilates: 0, run: 0 } })
+    expect(store.getDay(WED).workouts).toMatchObject({ planFromSchema: true, weekGoal: 4 })
+    // A week the schema doesn't reach keeps the default from Settings.
+    expect(store.planForWeek('2026-10-26')).toEqual({ plan: store.getGoals().workoutPlan, custom: false, fromSchema: false })
+    // A week given its own goals keeps them.
+    store.setWeekPlan(MON, { ...week.plan, yoga: 2 })
+    expect(store.planForWeek(MON)).toMatchObject({ custom: true, fromSchema: false, plan: { weightlifting: 2, yoga: 2 } })
+  })
+
   it('refuses a broken schema with every problem listed', () => {
     const bad = { ...structuredClone(SAMPLE_SCHEMA), weeks: 40, startDate: '2026-11-03' }
     expect(() => store.training.save(bad)).toThrow(ValidationError)

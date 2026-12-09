@@ -473,10 +473,10 @@ export class Store {
     const kinds = this.getSettings().workoutKinds
     const weekByKind = zeroByKind(kinds.map((k) => k.id))
     for (const r of weekRows) if (r.kind in weekByKind) weekByKind[r.kind as WorkoutKind]++
-    const { plan, custom } = this.planForWeek(weekStart)
+    const { plan, custom, fromSchema } = this.planForWeek(weekStart)
     return {
       sessions, minutes: sessions.reduce((sum, s) => sum + (s.minutes ?? 0), 0),
-      weekStart, kinds, plan, planIsCustom: custom, weekByKind,
+      weekStart, kinds, plan, planIsCustom: custom, planFromSchema: fromSchema, weekByKind,
       weekTotal: weekRows.length, weekGoal: planTotal(plan), lastLogId: sessions[0]?.id ?? null,
       // The whole week's sessions, latest day first, so any of them can be seen and removed from any day.
       weekSessions: weekRows.map(workoutFromRow).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt),
@@ -485,11 +485,17 @@ export class Store {
     }
   }
 
-  /** A week's own plan if it has one, else the default from Settings. */
-  planForWeek(weekStart: string): { plan: WorkoutPlan; custom: boolean } {
+  /**
+   * A week's own plan if it has one; else what the active training schema has
+   * that week; else the default from Settings.
+   */
+  planForWeek(weekStart: string): { plan: WorkoutPlan; custom: boolean; fromSchema: boolean } {
     const row = this.stmts.selectWeekPlan.get(weekStart) as { plan: string } | undefined
     const own = row ? parsePlan(row.plan, this.kindIds()) : undefined
-    return own ? { plan: own, custom: true } : { plan: this.getGoals().workoutPlan, custom: false }
+    if (own) return { plan: own, custom: true, fromSchema: false }
+    const planned = this.training.plannedKinds(weekStart)
+    if (planned) return { plan: Object.fromEntries(this.kindIds().map((k) => [k, planned[k] ?? 0])) as WorkoutPlan, custom: false, fromSchema: true }
+    return { plan: this.getGoals().workoutPlan, custom: false, fromSchema: false }
   }
 
   /** The ids of the activities in Settings, in order. */

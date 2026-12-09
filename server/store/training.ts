@@ -470,6 +470,26 @@ export class TrainingStore {
     return (this.s.allSessionsOn!.all(date) as unknown as SessionRow[]).flatMap((r) => (r.workout_log_id ? [r.workout_log_id] : []))
   }
 
+  /**
+   * Sessions of each kind the active schema has in the week from this Monday,
+   * moves and the coach's extras included: the week's workout goals, unless
+   * the week has its own. Optional sessions (a yoga added on the side) aren't
+   * counted; a pick-one session counts once. Null when no day of the week is
+   * in the schema.
+   */
+  plannedKinds(weekStart: string): Record<string, number> | null {
+    const plan = this.activePlan()
+    if (!plan) return null
+    const out: Record<string, number> = {}
+    let covered = false
+    for (let i = 0; i < 7; i++) {
+      const date = addDays(weekStart, i)
+      if (weekOf(plan.schema, date, plan.repeats)) covered = true
+      for (const { session } of this.sessionsFor(plan, date)) if (!session.optional) out[session.kind] = (out[session.kind] ?? 0) + 1
+    }
+    return covered ? out : null
+  }
+
   /** The titles of what the active schema has on a date, for the Day view's link. */
   plannedTitles(date: string): string[] {
     const plan = this.activePlan()

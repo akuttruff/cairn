@@ -307,9 +307,11 @@ export interface DayView extends DayTotals {
     weekStart: string
     /** The activities as set up in Settings, in order: what the card offers and how each is labelled. */
     kinds: WorkoutKindDef[]
-    /** That week's plan: its own, if it has one, else the default from Settings. */
+    /** That week's plan: its own, if it has one, else the active training schema's, else the default from Settings. */
     plan: WorkoutPlan
     planIsCustom: boolean
+    /** That plan is what the active training schema has this week (no plan of its own; Settings' default not used). */
+    planFromSchema?: boolean
     /** Sessions of each kind logged in that week so far. */
     weekByKind: Record<WorkoutKind, number>
     /** Every session in that week, latest day first (newest first within a day). */
