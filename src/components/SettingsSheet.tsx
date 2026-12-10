@@ -3,6 +3,7 @@ import { Drawer } from 'vaul'
 import { Plus, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '../lib/api.ts'
+import ModelMemory from './ModelMemory.tsx'
 import { parseNum } from '../lib/format.ts'
 import { WORKOUT_ICON, kindIdFor } from '../lib/workoutIcons.ts'
 import { APP_ICONS, CHARTABLE, DEFAULT_CHARTS, DEFAULT_WORKOUT_KINDS, GEAR, GEAR_NAMES, WORKOUT_ICONS } from '../types.ts'
@@ -544,6 +545,13 @@ function SettingsForm({ onClose, onSaved }: { onClose: () => void; onSaved: () =
                 While LM Studio has this loaded, it does any job left on no model of its own. Lookups, notes and label reading keep the model chosen for them.
               </div>
             </div>
+
+            <h3 className="sheet-h">Models in memory</h3>
+            <div className="hint">
+              What LM Studio has loaded, across all the apps on this Mac. Eject a model you&apos;re not using before
+              loading a big one; a job that needs an ejected model loads it again when it runs.
+            </div>
+            <ModelMemory inUse={[chosenModel, chosenNotesModel, chosenLabelModel, chosenTrainingModel, chosenPlanChatModel, chosenPreferredModel].filter(Boolean)} />
           </div>
           <div className="drawer-actions">
             <div className="row">

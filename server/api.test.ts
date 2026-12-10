@@ -354,6 +354,17 @@ describe('lm models', () => {
     expect(JSON.stringify(res.body)).not.toMatch(/SECRET/)
   })
 
+  it('refuses a model load that would not fit beside what is loaded, with tooBig so the page can offer to force it', async () => {
+    const huge = { type: 'llm', key: 'huge', size_bytes: 400e9, loaded_instances: [] }
+    upstream.mockImplementation(async () => ({ ok: true, status: 200, json: async () => ({ models: [huge] }) }))
+    const res = await call('POST', '/api/lm-memory/load', { model: 'huge' })
+    expect(res.status).toBe(409)
+    expect(res.body).toMatchObject({ tooBig: true, error: expect.stringMatching(/Eject a model first/) })
+    expect(upstream.mock.calls.some(([url]) => String(url).endsWith('/models/load'))).toBe(false)
+    const listed = await call('GET', '/api/lm-memory')
+    expect(listed.body.models).toEqual([{ key: 'huge', name: 'huge', sizeBytes: 400e9, loaded: false, contexts: [], loading: false }])
+  })
+
   it('reports why the list is empty when LM Studio is unreachable', async () => {
     upstream.mockRejectedValue(new TypeError('ECONNREFUSED'))
     const res = await call('GET', '/api/lm-models')

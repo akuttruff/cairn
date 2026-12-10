@@ -6,6 +6,7 @@ import { Store, ValidationError } from './store.ts'
 import { HealthCheck } from './health.ts'
 import { TtlCache, searchFoods, usdaPortions } from './foods.ts'
 import { ResearchJobs, listLlms } from './research.ts'
+import { ModelMemory, TooBigError } from './lm-memory.ts'
 import { fingerprint, writeNotes } from './notes.ts'
 import { LABEL_MAX_BYTES, isImageDataUrl, readLabel } from './label.ts'
 import { generateSchema } from './training-gen.ts'
@@ -110,6 +111,11 @@ export function createApi(options: ApiOptions = {}) {
   }
   const searchCache = new TtlCache<SearchResult>(DAY_MS)
   const portionCache = new TtlCache<Serving[]>(7 * DAY_MS)
+  // Which models LM Studio holds in memory, for ejecting and loading them from Settings.
+  const memory = new ModelMemory(() => {
+    const s = store.getSettings()
+    return { base: s.lmStudioUrl, token: s.lmStudioToken, fetchImpl }
+  })
   const research = new ResearchJobs(() => store.getSettings(), fetchImpl, {
     get: (key) => store.getLookup(key),
     set: (key, result) => store.setLookup(key, result),
@@ -488,6 +494,25 @@ export function createApi(options: ApiOptions = {}) {
       } catch (err) {
         return json(res, 200, { models: [], error: (err as Error).message })
       }
+    }
+
+    if (p === '/api/lm-memory' && method === 'GET') {
+      try {
+        return json(res, 200, { ...(await memory.report()), error: null })
+      } catch (err) {
+        return json(res, 200, { models: [], totalBytes: 0, budgetBytes: 0, usedBytes: 0, errors: {}, error: (err as Error).message })
+      }
+    }
+    if ((m = /^\/api\/lm-memory\/(load|eject)$/.exec(p)) && method === 'POST') {
+      const { model, force } = await readBody(req) as { model?: unknown; force?: unknown }
+      if (typeof model !== 'string' || !model) throw new ValidationError('say which model')
+      try {
+        if (m[1] === 'eject') await memory.eject(model)
+        else await memory.load(model, { force: force === true })
+      } catch (err) {
+        return json(res, err instanceof TooBigError ? 409 : 400, { error: (err as Error).message, tooBig: err instanceof TooBigError })
+      }
+      return json(res, 200, { ...(await memory.report()), error: null })
     }
 
     if (p === '/api/settings') {

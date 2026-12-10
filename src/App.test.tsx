@@ -1296,6 +1296,52 @@ describe('App', () => {
     expect(calls.find((c) => c.method === 'PUT' && c.url === '/api/settings')!.body).toEqual({ researchModel: 'qwen/qwen3.8-27b' })
   })
 
+  it('shows the models LM Studio has in memory in Settings, and ejects and loads them', async () => {
+    const user = userEvent.setup()
+    const GB = 1e9
+    const report = (loaded: boolean) => ({
+      models: [
+        { key: 'qwen/qwen3.8-27b', name: 'Qwen3.8 27B', sizeBytes: 29.5 * GB, loaded, contexts: loaded ? [131072] : [], loading: false },
+        { key: 'qwen3.5-122b', name: 'Qwen3.5 122B', sizeBytes: 69.6 * GB, loaded: false, contexts: [], loading: false },
+      ],
+      totalBytes: 128 * GB, budgetBytes: 100 * GB, usedBytes: loaded ? 32.5 * GB : 0, errors: {}, error: null,
+    })
+    let tooBig = true
+    const calls = stubApi({
+      [`GET /api/day/${TODAY}`]: day([]),
+      'GET /api/targets': STORED_GOALS,
+      'GET /api/settings': { hasUsdaKey: false, researchModel: 'qwen/qwen3.8-27b' },
+      'GET /api/lm-memory': report(true),
+      'POST /api/lm-memory/eject': report(false),
+    })
+    const fake = vi.mocked(globalThis.fetch)
+    const base = fake.getMockImplementation()!
+    // The first load is refused as too big; "Load anyway" sends it forced.
+    fake.mockImplementation(async (url, init) => {
+      if (String(url) === '/api/lm-memory/load' && tooBig) {
+        tooBig = false
+        calls.push({ url: String(url), method: 'POST', body: JSON.parse(init!.body as string) })
+        return { ok: false, status: 409, json: async () => ({ error: 'Qwen3.5 122B needs about 77 GB.', tooBig: true }) } as Response
+      }
+      return base(url, init)
+    })
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: 'Settings' }))
+    expect(await screen.findByText('Qwen3.8 27B')).toBeInTheDocument()
+    expect(screen.getByText(/29\.5 GB|30 GB/)).toHaveTextContent('loaded, 128K context')
+    expect(screen.getByText('this app')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Eject' }))
+    await waitFor(() => expect(calls.some((c) => c.url === '/api/lm-memory/eject')).toBe(true))
+    expect(calls.find((c) => c.url === '/api/lm-memory/eject')!.body).toEqual({ model: 'qwen/qwen3.8-27b', force: false })
+    await user.click(screen.getAllByRole('button', { name: 'Load' })[1]!)
+    expect(await screen.findByText(/needs about 77 GB/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Load anyway' }))
+    await waitFor(() => expect(calls.filter((c) => c.url === '/api/lm-memory/load').map((c) => c.body)).toEqual([
+      { model: 'qwen3.5-122b', force: false }, { model: 'qwen3.5-122b', force: true },
+    ]))
+  })
+
   it('shows how much of the logged calories came from alcohol, as part of the calorie bar', async () => {
     const wine = entry({ id: 'w1', meal: 'dinner', name: 'Alcoholic beverage, wine, table, white', nutrients: { calories: 241, protein: 0.2, fat: 0, carbs: 7.6, fiber: 0 } })
     stubApi({
