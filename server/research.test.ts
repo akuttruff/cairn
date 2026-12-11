@@ -301,6 +301,78 @@ describe('researchFood', () => {
   })
 })
 
+describe('researchFood with tool calls written as text', () => {
+  // qwen4-35b-a3b's whole reply to a lookup on 2026-12-11, which LM Studio left unrun.
+  const LEAKED = '<tool_call>\n<function=research>\n<parameter=query>\nChipotle chicken burrito bowl nutrition facts calories\n</parameter>\n</function>\n</tool_call>'
+
+  /** LM Studio stand-in that streams each of `replies` in turn, one per chat. */
+  function rounds(replies: { text: string; events?: object[] }[]) {
+    const chats: Record<string, unknown>[] = []
+    const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.endsWith('/api/v1/models')) return new Response(JSON.stringify(MODELS), { status: 200 })
+      chats.push(JSON.parse(String(init!.body)))
+      const r = replies[chats.length - 1]!
+      return sse([...(r.events ?? []), { type: 'message.delta', content: r.text }, { type: 'chat.end', result: {} }])
+    }) as unknown as typeof fetch
+    return { fetchImpl, chats }
+  }
+
+  it('runs the call itself and gives the model what it found', async () => {
+    const { fetchImpl, chats } = rounds([{ text: LEAKED }, { text: JSON.stringify(BOWL_REPLY) }])
+    const runTool = vi.fn(async () => ({ output: 'Chipotle: chicken 180 kcal, rice 210 kcal', plugin: RESEARCH_PLUGIN }))
+    const steps: string[] = []
+    const result = await researchFood('chipotle chicken bowl', SETTINGS, { fetchImpl, runTool, onStep: (s) => steps.push(s) })
+    expect(runTool).toHaveBeenCalledWith('research', { query: 'Chipotle chicken burrito bowl nutrition facts calories' }, [RESEARCH_PLUGIN])
+    expect(chats).toHaveLength(2)
+    // The second round starts as the first did, so LM Studio reuses what it read.
+    const input = String(chats[1]!.input)
+    expect(input.startsWith('Food: chipotle chicken bowl\n\nTOOL RESULTS')).toBe(true)
+    expect(input).toContain('rice 210 kcal')
+    expect(input).toContain('Now write your reply.')
+    expect(chats[1]!.integrations).toEqual(chats[0]!.integrations)
+    expect(steps).toContain('searching the web')
+    expect(result.foods[0]!.name).toBe('Chicken Burrito Bowl')
+  })
+
+  it('tells the model when the call failed', async () => {
+    const { fetchImpl, chats } = rounds([{ text: LEAKED }, { text: JSON.stringify(BOWL_REPLY) }])
+    const runTool = vi.fn(async () => { throw new Error('search API key missing') })
+    await researchFood('q', SETTINGS, { fetchImpl, runTool })
+    expect(String(chats[1]!.input)).toMatch(/research .* failed\]\nsearch API key missing/)
+  })
+
+  it('does not run again a call LM Studio ran itself', async () => {
+    const { fetchImpl, chats } = rounds([{ text: `${LEAKED}${JSON.stringify(BOWL_REPLY)}`, events: [{ type: 'tool_call.name', tool_name: 'research' }] }])
+    const runTool = vi.fn()
+    const result = await researchFood('q', SETTINGS, { fetchImpl, runTool })
+    expect(runTool).not.toHaveBeenCalled()
+    expect(chats).toHaveLength(1)
+    expect(result.foods).toHaveLength(1)
+  })
+
+  it('stops after a few rounds of calls, telling the model so on the last', async () => {
+    const { fetchImpl, chats } = rounds(Array.from({ length: 10 }, () => ({ text: LEAKED })))
+    const runTool = vi.fn(async () => ({ output: 'nothing', plugin: RESEARCH_PLUGIN }))
+    await expect(researchFood('q', SETTINGS, { fetchImpl, runTool })).rejects.toThrow(/expected format/)
+    expect(chats).toHaveLength(8)
+    expect(String(chats[7]!.input)).toMatch(/last look-up: answer now/)
+    expect(String(chats[6]!.input)).not.toMatch(/last look-up/)
+  })
+
+  it('stops when cancelled while a tool runs', async () => {
+    const { fetchImpl, chats } = rounds([{ text: LEAKED }, { text: JSON.stringify(BOWL_REPLY) }])
+    const controller = new AbortController()
+    const runTool = vi.fn(async () => { controller.abort(new DOMException('Cancelled', 'AbortError')); return { output: 'x', plugin: RESEARCH_PLUGIN } })
+    await expect(researchFood('q', SETTINGS, { fetchImpl, runTool, signal: controller.signal })).rejects.toThrow(/Cancelled/)
+    expect(chats).toHaveLength(1)
+  })
+
+  it('without a runner, fails as before', async () => {
+    const { fetchImpl } = rounds([{ text: LEAKED }])
+    await expect(researchFood('q', SETTINGS, { fetchImpl })).rejects.toThrow(/expected format/)
+  })
+})
+
 describe('ResearchJobs', () => {
   const settle = () => new Promise((r) => setTimeout(r, 0))
 

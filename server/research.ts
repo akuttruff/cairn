@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { NUTRIENTS } from '../src/types.ts'
+import { continuationInput, leakedToolCalls, toolResultText, visibleText } from './leaked-tools.ts'
+import type { ToolRunner } from './plugin-tools.ts'
 import type { Food, LmModelOption, Nutrients, Serving, Settings, SourceLink } from '../src/types.ts'
 
 /**
@@ -268,7 +270,7 @@ export interface LmEvent {
   progress?: number
   result?: { stats?: { input_tokens?: number; total_output_tokens?: number; reasoning_output_tokens?: number; tokens_per_second?: number; time_to_first_token_seconds?: number } }
   tool_name?: string
-  arguments?: { url?: string }
+  arguments?: Record<string, unknown>
   error?: { message?: string }
 }
 
@@ -300,8 +302,30 @@ export async function* lmEvents(body: ReadableStream<Uint8Array>): AsyncGenerato
   }
 }
 
+/**
+ * Rounds of a lookup: the first, and one more each time it calls tools LM
+ * Studio did not run. qwen4 reads one page a round (a search, then a page or
+ * two), so a lookup takes four or five.
+ */
+const MAX_TOOL_ROUNDS = 8
+
+const LAST_ROUND = 'That was your last look-up: answer now, from what you have found, with no more tool calls.'
+
+const hostOf = (args: unknown): string => {
+  try { return new URL(String((args as { url?: unknown } | undefined)?.url ?? '')).hostname.replace(/^www\./, '') } catch { return '' }
+}
+
+/** What a lookup is doing while a tool runs, for display. */
+function toolStep(name: string | undefined, args: unknown): string {
+  const host = hostOf(args)
+  if (host) return `reading ${host}`
+  return name === 'fetch_page' ? 'reading a page' : 'searching the web'
+}
+
 export interface ResearchOptions {
   fetchImpl?: typeof fetch
+  /** Runs a tool call the model wrote as text, which LM Studio left unrun. Without it, such a lookup fails as before. */
+  runTool?: ToolRunner
   signal?: AbortSignal
   /** Progress, for display: "searching the web", "reading chipotle.com". */
   onStep?: (step: string) => void
@@ -325,37 +349,70 @@ export async function researchFood(query: string, settings: Settings, options: R
   if (reasoning) body.reasoning = reasoning
 
   step('starting')
-  const res = await fetchImpl(`${settings.lmStudioUrl.replace(/\/+$/, '')}/api/v1/chat`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...authHeaders(settings) },
-    body: JSON.stringify(body),
-    signal: options.signal,
-  })
-  if (!res.ok) throw new Error(await describeError(res))
-  if (!res.body) throw new Error('LM Studio returned no stream.')
-
+  const plugins = [RESEARCH_PLUGIN]
+  const results: string[] = []
   let text = ''
-  let usedTools = false
-  for await (const evt of lmEvents(res.body)) {
-    switch (evt.type) {
-      case 'model_load.start': step('loading the model'); break
-      // After a tool call, the "prompt" being processed is what the tool returned.
-      case 'prompt_processing.start': step(usedTools ? 'reading what it found' : 'reading the request'); break
-      case 'tool_call.name':
-        usedTools = true
-        step(evt.tool_name === 'fetch_page' ? 'reading a page' : 'searching the web')
-        break
-      case 'tool_call.arguments': {
-        const host = (() => { try { return new URL(evt.arguments?.url ?? '').hostname.replace(/^www\./, '') } catch { return '' } })()
-        if (host) step(`reading ${host}`)
-        break
+  for (let round = 0; ; round++) {
+    const last = round + 1 >= MAX_TOOL_ROUNDS
+    const roundBody = round === 0
+      ? body
+      : { ...body, input: `${String(continuationInput(body.input, results, visibleText(text, true)))}${last ? `\n\n${LAST_ROUND}` : ''}` }
+    const res = await fetchImpl(`${settings.lmStudioUrl.replace(/\/+$/, '')}/api/v1/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...authHeaders(settings) },
+      body: JSON.stringify(roundBody),
+      signal: options.signal,
+    })
+    if (!res.ok) throw new Error(await describeError(res))
+    if (!res.body) throw new Error('LM Studio returned no stream.')
+
+    let roundText = ''
+    let usedTools = round > 0
+    const ran: string[] = []
+    for await (const evt of lmEvents(res.body)) {
+      switch (evt.type) {
+        case 'model_load.start': step('loading the model'); break
+        // After a tool call, the "prompt" being processed is what the tool returned.
+        case 'prompt_processing.start': step(usedTools ? 'reading what it found' : 'reading the request'); break
+        case 'tool_call.name':
+          usedTools = true
+          if (evt.tool_name) ran.push(evt.tool_name)
+          step(toolStep(evt.tool_name, evt.arguments))
+          break
+        case 'tool_call.arguments': {
+          const host = hostOf(evt.arguments)
+          if (host) step(`reading ${host}`)
+          break
+        }
+        case 'message.start': step('writing up'); break
+        case 'message.delta': roundText += evt.content ?? ''; break
+        case 'error': throw new Error(evt.error?.message || 'LM Studio reported an error.')
+        default: break
       }
-      case 'message.start': step('writing up'); break
-      case 'message.delta': text += evt.content ?? ''; break
-      case 'error': throw new Error(evt.error?.message || 'LM Studio reported an error.')
-      default: break
+    }
+    text = round === 0 ? roundText : `${visibleText(text, true)}\n\n${roundText}`
+
+    // Calls the model wrote as text that LM Studio did not run (qwen4 does this): run them here and go round again.
+    const unrun = leakedToolCalls(roundText).filter((c) => {
+      const i = ran.indexOf(c.name)
+      if (i < 0) return true
+      ran.splice(i, 1)
+      return false
+    })
+    if (!unrun.length || !options.runTool || last) break
+    for (const call of unrun) {
+      step(toolStep(call.name, call.args))
+      try {
+        const { output } = await options.runTool(call.name, call.args, plugins)
+        results.push(toolResultText(call, true, output))
+      } catch (err) {
+        if (options.signal?.aborted) throw options.signal.reason
+        results.push(toolResultText(call, false, (err as Error).message))
+      }
+      if (options.signal?.aborted) throw options.signal.reason
     }
   }
+  text = visibleText(text, true)
 
   const data = extractJson(text)
   if (data == null) throw new Error("The model's answer wasn't in the expected format. Try again.")
@@ -424,15 +481,20 @@ export class ResearchJobs {
   private cache: LookupStore
   private getSettings: () => Settings
   private fetchImpl: typeof fetch
+  private runTool?: ToolRunner
 
   /** How many lookups are running right now. */
   get running(): number { return [...this.jobs.values()].filter((j) => j.status === 'running').length }
 
-  /** `cache`: where finished lookups are kept; omit to keep them in memory only. */
-  constructor(getSettings: () => Settings, fetchImpl: typeof fetch = fetch, cache: LookupStore = new MemoryLookupCache()) {
+  /**
+   * `cache`: where finished lookups are kept; omit to keep them in memory only.
+   * `runTool`: runs tool calls the model wrote as text (researchFood).
+   */
+  constructor(getSettings: () => Settings, fetchImpl: typeof fetch = fetch, cache: LookupStore = new MemoryLookupCache(), runTool?: ToolRunner) {
     this.getSettings = getSettings
     this.fetchImpl = fetchImpl
     this.cache = cache
+    this.runTool = runTool
   }
 
   /**
@@ -456,7 +518,7 @@ export class ResearchJobs {
     const job = { id: randomUUID(), query: q, status: 'running' as const, step: 'starting', startedAt: Date.now(), controller }
     this.jobs.set(job.id, job)
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(LOOKUP_TIMEOUT_MS)])
-    researchFood(q, this.getSettings(), { fetchImpl: this.fetchImpl, signal, onStep: (s) => { job.step = s } })
+    researchFood(q, this.getSettings(), { fetchImpl: this.fetchImpl, signal, runTool: this.runTool, onStep: (s) => { job.step = s } })
       .then((result) => {
         // "Nothing reliable found" isn't worth remembering: it would be replayed for a month.
         if (result.foods.length) this.cache.set(key, result)

@@ -7,6 +7,8 @@ import { HealthCheck } from './health.ts'
 import { TtlCache, searchFoods, usdaPortions } from './foods.ts'
 import { ResearchJobs, listLlms } from './research.ts'
 import { ModelMemory, TooBigError } from './lm-memory.ts'
+import { PluginTools } from './plugin-tools.ts'
+import type { ToolRunner } from './plugin-tools.ts'
 import { fingerprint, writeNotes } from './notes.ts'
 import { LABEL_MAX_BYTES, isImageDataUrl, readLabel } from './label.ts'
 import { generateSchema } from './training-gen.ts'
@@ -19,6 +21,12 @@ type Middleware = (req: IncomingMessage, res: ServerResponse, next: () => void) 
 export interface ApiOptions {
   dir?: string
   fetchImpl?: typeof fetch
+  /**
+   * Runs tool calls a lookup's model wrote as text. Defaults to LM Studio's
+   * own MCP plugins, started here -- but not when a stand-in fetchImpl is
+   * given (tests), which must never start real ones.
+   */
+  runTool?: ToolRunner
 }
 
 const DAY_MS = 86_400_000
@@ -119,7 +127,7 @@ export function createApi(options: ApiOptions = {}) {
   const research = new ResearchJobs(() => store.getSettings(), fetchImpl, {
     get: (key) => store.getLookup(key),
     set: (key, result) => store.setLookup(key, result),
-  })
+  }, options.runTool ?? (options.fetchImpl ? undefined : new PluginTools().run))
   /** `GET /api/health`: the process, its data file and the model server. */
   const health = new HealthCheck({
     app: 'cairn',
