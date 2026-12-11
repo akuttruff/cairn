@@ -991,6 +991,9 @@ button:disabled { opacity: 0.45; cursor: default; }
 .adjustments .icon-btn { color: var(--paper-dim); padding: 4px; }
 .coach-top { justify-content: space-between; }
 .coach-log { display: flex; flex-direction: column; gap: 10px; }
+/* vaul's stylesheet turns text selection off in every drawer ([data-vaul-drawer] { user-select: none });
+   the conversation can be selected and copied. It already opts out of the drawer's drag (data-vaul-no-drag). */
+.coach-log { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
 .coach-empty .hint { margin-top: 0; }
 .coach-starters { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .coach-chip {
