@@ -146,7 +146,18 @@ tool so it can read a restaurant's or brand's own nutrition page. Install
 [minimal-mcp-deep-research](https://github.com/akuttruff/minimal-mcp-deep-research)
 and register it with your model server under the name `deep-research`. In
 LM Studio that means an entry in `~/.lmstudio/mcp.json` and **Allow calling
-servers from mcp.json** in the Developer settings.
+servers from mcp.json** in the Developer settings. It searches only through
+official search APIs, so give it a [Brave Search API](https://brave.com/search/api/)
+key (`BRAVE_SEARCH_API_KEY` in its `env`; $5 of free credit a month) or a
+[Tavily](https://tavily.com) key.
+
+**Online services and their terms.** Cairn uses each outside service only
+the way it is offered: the [USDA FoodData Central API](https://fdc.nal.usda.gov/api-guide)
+with your key (or `DEMO_KEY`), and [Open Food Facts](https://openfoodfacts.github.io/openfoodfacts-server/api/)
+through its API, with a User-Agent that names Cairn and how to reach its
+owner, as Open Food Facts asks. Web lookups go through the deep-research
+server, which searches through official APIs only and reads a page only where
+the site's `robots.txt` allows.
 
 ## Run
 
