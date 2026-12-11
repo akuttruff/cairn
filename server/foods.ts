@@ -19,7 +19,8 @@ import { detectBrand, plainTerms, tidyBrand, tidyName } from '../src/lib/brands.
  * but a missing fiber value is kept as null, never coerced to zero.
  */
 
-const USER_AGENT = 'macros/0.1 (personal food log)'
+// Open Food Facts asks every client to name itself and a way to reach its owner.
+const USER_AGENT = 'cairn/0.1 (personal food log; https://github.com/akuttruff)'
 const TIMEOUT_MS = 8000
 
 const empty = (): Nutrients =>

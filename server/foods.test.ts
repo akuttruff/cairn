@@ -152,7 +152,7 @@ describe('searchFoods', () => {
     const calls = (f as unknown as { mock: { calls: [string, RequestInit][] } }).mock.calls
     const usda = calls.find(([u]) => u.includes('nal.usda.gov'))!
     expect(usda[0]).toContain('api_key=MYKEY')
-    expect((usda[1].headers as Record<string, string>)['User-Agent']).toMatch(/macros/)
+    expect((usda[1].headers as Record<string, string>)['User-Agent']).toBe('cairn/0.1 (personal food log; https://github.com/akuttruff)')
   })
 })
 
