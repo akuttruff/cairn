@@ -43,8 +43,9 @@ const scenarios = [
   { name: 'month-phone', view: PHONE, steps: [['click', 'Month'], ['wait', 1200]] },
   { name: 'add-phone', view: PHONE, steps: [['aria', 'Add food'], ['wait', 1000]] },
   { name: 'settings-phone', view: PHONE, steps: [['aria', 'Settings'], ['wait', 900]] },
-  // Train: today's sessions set by set, the week's plan, and the coach with a proposed change.
-  { name: 'train-phone', view: PHONE, steps: [['click', 'Train'], ['wait', 1500]] },
+  // Train: today's sessions set by set with a set just ticked and its rest counting down, the week's plan, and the
+  // coach with a proposed change.
+  { name: 'train-phone', view: PHONE, steps: [['click', 'Train'], ['wait', 1500], ['sel', '.set-row:not(.done) .set-tick'], ['wait', 2600]] },
   { name: 'train-week-phone', view: PHONE, steps: [['click', 'Train'], ['wait', 900], ['click', 'Week'], ['wait', 1500]] },
   { name: 'library-phone', view: PHONE, steps: [['click', 'Train'], ['wait', 900], ['click', 'Library'], ['wait', 1500]] },
   { name: 'movements-phone', view: PHONE, steps: [['click', 'Train'], ['wait', 900], ['click', 'Library'], ['wait', 1200], ['click', 'Movements'], ['wait', 600], ['type', 'input[type=search]', 'thruster'], ['wait', 600], ['sel', '#move-thruster .move-head'], ['wait', 900]] },

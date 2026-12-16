@@ -29,7 +29,7 @@ network and backed by one SQLite file. No accounts, no cloud.
     <td align="center" valign="top" width="33%"><img src="docs/screenshots/settings-phone.png" width="200" alt="Goals" /><br /><b>Goals</b><br /><sub>A calorie cap and daily minimums</sub></td>
   </tr>
   <tr>
-    <td align="center" valign="top" width="33%"><img src="docs/screenshots/train-phone.png" width="200" alt="Today's training sessions, set by set" /><br /><b>Train</b><br /><sub>Today's sessions set by set, weights from your PRs</sub></td>
+    <td align="center" valign="top" width="33%"><img src="docs/screenshots/train-phone.png" width="200" alt="Today's training sessions set by set, with a rest timer counting down after a set" /><br /><b>Train</b><br /><sub>Today's sessions set by set, weights from your PRs, and a rest timer between sets</sub></td>
     <td align="center" valign="top" width="33%"><img src="docs/screenshots/train-week-phone.png" width="200" alt="The week's training plan" /><br /><b>Week</b><br /><sub>The week's plan, and what got done</sub></td>
     <td align="center" valign="top" width="33%"><img src="docs/screenshots/coach-phone.png" width="200" alt="The coach chat with a proposed change" /><br /><b>Coach</b><br /><sub>Ask, get feedback, or change the plan</sub></td>
   </tr>
