@@ -191,9 +191,10 @@ button:disabled { opacity: 0.45; cursor: default; }
 /* The day's drinks on the calorie bar: the end of the fill, recoloured. It sits over the fill and adds no length. */
 .bar-part { position: absolute; top: 0; bottom: 0; background: var(--c-alcohol); border-radius: 0 4px 4px 0; transition: left 0.35s ease, width 0.35s ease; }
 /* Where the day lands among the ranges, in plain text, with a chip of that range's color when it's in one. */
-.cal-place { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 4px; font-size: 13px; color: var(--paper-dim); }
+.cal-place { margin-top: 4px; font-size: 13px; color: var(--paper-dim); }
+/* Inline, so the chip stays at the start of the first line however the words wrap. */
 .cal-place.maintenance::before, .cal-place.slowLoss::before, .cal-place.fastLoss::before {
-  content: ''; width: 8px; height: 8px; border-radius: 50%; flex: 0 0 auto;
+  content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: 1px;
 }
 .cal-place.maintenance::before { background: var(--band-maintenance); }
 .cal-place.slowLoss::before { background: var(--band-slowLoss); }
