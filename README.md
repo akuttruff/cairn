@@ -11,7 +11,7 @@ network and backed by one SQLite file. No accounts, no cloud.
 
 <img src="docs/screenshots/demo-desktop.gif" alt="Cairn in use on a desktop" />
 
-<p>On a desktop: a food is searched for, picked and logged, the day takes it in, then the week and the month. Then Train: today's sessions, a set ticked off, and the coach.</p>
+<p>On a desktop: a food is searched for, picked and logged, the day takes it in, then the week and the month. Then Train: today's sessions, a set ticked off and its rest counting down, and the coach.</p>
 
 <p align="center"><img src="docs/screenshots/demo-phone.gif" width="300" alt="Cairn in use on a phone" /></p>
 
