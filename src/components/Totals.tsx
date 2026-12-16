@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ENERGY_LABEL, ENERGY_PLACE, LABELS, energyPlace, whereIn, goalLabel, goalRangeFor, goalStatus, progress } from '../lib/nutrition.ts'
+import { ENERGY_PLACE, ENERGY_SHORT, LABELS, energyPlace, whereIn, goalLabel, goalRangeFor, goalStatus, progress } from '../lib/nutrition.ts'
 import { fmt } from '../lib/format.ts'
 import { api } from '../lib/api.ts'
 import { ENERGY_BANDS } from '../types.ts'
@@ -59,6 +59,9 @@ export default function Totals({ totals, missing, goals, alcoholCalories = 0, ho
   const alcohol = Math.round(Math.min(Math.max(0, alcoholCalories), Math.max(0, cal)))
   const ranges = energy?.ranges ?? null
   const asking = useEnergyRanges(energy, date, onEnergyWritten)
+  // The range the day lands in, for the status line's color chip; none between ranges or past them.
+  const landed = ranges && !holiday ? energyPlace(cal, ranges) : null
+  const place = landed && (ENERGY_BANDS as readonly string[]).includes(landed) ? landed : null
   const calNote = holiday
     ? 'Holiday · not in week or month averages'
     : ranges
@@ -76,7 +79,11 @@ export default function Totals({ totals, missing, goals, alcoholCalories = 0, ho
             <Partial count={missing.calories} />
             <span className="cal-goal"> kcal</span>
           </div>
-          {calNote && <div className="cal-left">{calNote}</div>}
+          {calNote && (
+            <div className={`cal-place${place ? ` ${place}` : ''}`}>
+              {calNote}{alcohol > 0 && <span className="cal-drinks"> · {alcohol} kcal from alcohol</span>}
+            </div>
+          )}
           {!holiday && !ranges && asking.error && (
             <button type="button" className="link-btn accent" onClick={asking.retry}>Try again</button>
           )}
@@ -108,13 +115,7 @@ export default function Totals({ totals, missing, goals, alcoholCalories = 0, ho
           </div>
         )}
       </div>
-      {ranges && <CalorieScale value={cal} ranges={ranges} part={alcohol} />}
-      {alcohol > 0 && (
-        <div className="cal-drinks">
-          <span className="cal-drinks-key" aria-hidden="true" />
-          {alcohol} kcal from alcohol
-        </div>
-      )}
+      {ranges && !holiday && <CalorieScale value={cal} ranges={ranges} />}
 
       <div className="macro-grid">
         {MACROS.map((key) => {
@@ -203,41 +204,42 @@ function useEnergyRanges(energy: DayView['energy'], date: string | undefined, on
 }
 
 /**
- * The day's calories against the week's ranges: the fill as it stands, with
- * the day's drinks picked out at its end, over a strip of the three ranges
- * on the same scale, and their names and numbers under it. The scale runs
- * from 0 to a little past maintenance, so a day partway through reads as
- * partway along.
+ * The day's calories against the week's ranges: one strip of the three
+ * ranges in their colors, a dot where the day stands, and a one-line key.
+ * The scale is zoomed to the ranges, so they're wide enough to read; a day
+ * well short of them (say, the morning) pulls the left end down to show it.
+ * Where two of the model's ranges overlap, the lower one takes the strip's
+ * bottom half, so both stay visible.
  */
-function CalorieScale({ value, ranges, part }: { value: number; ranges: EnergyRanges; part: number }) {
-  const top = Math.max(ranges.maintenance.max * 1.12, value * 1.04)
-  const at = (v: number): number => Math.min(100, Math.max(0, (v / top) * 100))
+function CalorieScale({ value, ranges }: { value: number; ranges: EnergyRanges }) {
+  const lo = Math.max(0, Math.min(ranges.fastLoss.min - 200, value - 100))
+  const hi = Math.max(ranges.maintenance.max + 200, value + 100)
+  const at = (v: number): number => Math.min(100, Math.max(0, ((v - lo) / (hi - lo)) * 100))
   const n = (v: number): string => Math.round(v).toLocaleString()
   return (
     <div className="cal-scale">
       <div
-        className="bar calories"
-        role="progressbar"
+        className="cal-bands"
+        role="meter"
         aria-label="Calories"
-        aria-valuemin={0}
-        aria-valuemax={Math.round(top)}
+        aria-valuemin={Math.round(lo)}
+        aria-valuemax={Math.round(hi)}
         aria-valuenow={Math.round(value)}
-        aria-valuetext={`${Math.round(value)} kcal, ${ENERGY_PLACE[energyPlace(value, ranges)]}${part > 0 ? `, ${Math.round(part)} of it from alcohol` : ''}`}
+        aria-valuetext={`${Math.round(value)} kcal, ${ENERGY_PLACE[energyPlace(value, ranges)]}`}
       >
-        <div className="bar-fill" style={{ width: `${at(value)}%` }} />
-        {part > 0 && <div className="bar-part" data-testid="bar-part" style={{ left: `${at(value - part)}%`, width: `${at(value) - at(value - part)}%` }} />}
-      </div>
-      <div className="cal-bands" aria-hidden="true">
-        {ENERGY_BANDS.map((b) => (
-          <span key={b} className={`cal-band ${b}`} style={{ left: `${at(ranges[b].min)}%`, width: `${at(ranges[b].max) - at(ranges[b].min)}%` }} />
+        {ENERGY_BANDS.map((b, i) => (
+          <span
+            key={b}
+            className={`cal-band ${b}${i > 0 && ranges[b].max > ranges[ENERGY_BANDS[i - 1]!].min ? ' overlapped' : ''}`}
+            style={{ left: `${at(ranges[b].min)}%`, width: `${at(ranges[b].max) - at(ranges[b].min)}%` }}
+          />
         ))}
         <span className="cal-marker" style={{ left: `${at(value)}%` }} />
       </div>
       <div className="cal-band-key">
         {[...ENERGY_BANDS].reverse().map((b) => (
           <span key={b} className="cal-band-item">
-            <span className={`key ${b}`} aria-hidden="true" />{ENERGY_LABEL[b]}
-            <span className="nums">{n(ranges[b].min)}–{n(ranges[b].max)}</span>
+            <span className={`key ${b}`} aria-hidden="true" />{ENERGY_SHORT[b]} <span className="nums">{n(ranges[b].min)}–{n(ranges[b].max)}</span>
           </span>
         ))}
       </div>

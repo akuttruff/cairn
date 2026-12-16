@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { chatText, chooseModel, extractJson } from './research.ts'
+import { plainNote } from '../src/lib/nutrition.ts'
 import type { EnergyRanges, MacroRange, Settings, WorkoutKindDef, WorkoutPlan } from '../src/types.ts'
 
 /**
@@ -31,6 +32,7 @@ export const ENERGY_PROMPT = [
   'Ranges are whole kcal per day, each 100 to 300 wide, fastLoss below slowLoss below maintenance.',
   'Reply with JSON only, no other text: {"maintenance":[min,max],"slowLoss":[min,max],"fastLoss":[min,max],"note":"at most two',
   'short sentences, under 45 words in all, addressed as you, on what drives these numbers or what to watch for"}.',
+  'In the note, name the ranges as maintenance, slow fat loss and fast fat loss, never by their JSON keys.',
 ].join(' ')
 
 /** A week's plan as the energy ranges are written from it: the schema's days, or failing that, sessions per activity. */
@@ -125,7 +127,7 @@ export function parseRanges(text: string): Omit<EnergyRanges, 'model' | 'at'> | 
   if (!maintenance || !slowLoss || !fastLoss) return null
   // Each range lower than the one above it.
   if (!(fastLoss.min <= slowLoss.min && slowLoss.min <= maintenance.min && fastLoss.max <= slowLoss.max && slowLoss.max <= maintenance.max)) return null
-  const note = typeof json.note === 'string' ? wholeSentences(json.note.replace(/\*\*(.+?)\*\*/g, '$1').trim(), NOTE_MAX) : ''
+  const note = typeof json.note === 'string' ? wholeSentences(plainNote(json.note.replace(/\*\*(.+?)\*\*/g, '$1').trim()), NOTE_MAX) : ''
   return { maintenance, slowLoss, fastLoss, note }
 }
 

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { ALCOHOL_KINDS, DEFAULT_CHARTS, GOAL_NUTRIENTS } from '../types.ts'
-import { ENERGY_LABEL, LABELS, UNITS, dogWalksMet, goalDirection, goalMet, goalRangeFor, hasGoal, inPlace, localDate, whereIn, meditationMet, progress, waterMet } from '../lib/nutrition.ts'
+import { ENERGY_SHORT, LABELS, energyPlace, UNITS, dogWalksMet, goalDirection, goalMet, goalRangeFor, hasGoal, inPlace, localDate, whereIn, meditationMet, progress, waterMet } from '../lib/nutrition.ts'
 import RangeNotes from './RangeNotes.tsx'
 import { fmt, milesLabel } from '../lib/format.ts'
 import { kindView } from '../lib/workoutIcons.ts'
@@ -265,7 +265,7 @@ function RangeChart({ series, view, today, selected, onPick, onRangesWritten }: 
                   </>
                 ) : (
                   <>
-                    <span className="range-dot" style={{ bottom: `${y}%` }} />
+                    <span className={`range-dot${e ? ` ${energyPlace(value, e)}` : ''}`} style={{ bottom: `${y}%` }} />
                     {/* A week's dots carry their values, as its bars do. */}
                     {bars && <span className="range-val" style={{ bottom: `calc(${y}% + 8px)` }}>{Math.round(value)}</span>}
                   </>
@@ -335,8 +335,7 @@ function CalorieRanges({ view, onWritten }: { view: RangeView; onWritten?: () =>
         <div className="range-energy-key">
           {[...ENERGY_BANDS].reverse().map((b) => (
             <span key={b} className="range-energy-item">
-              <span className={`key ${b}`} aria-hidden="true" />{ENERGY_LABEL[b]}
-              <span className="nums">{n(shown[b].min)}–{n(shown[b].max)}</span>
+              <span className={`key ${b}`} aria-hidden="true" />{ENERGY_SHORT[b]} <span className="nums">{n(shown[b].min)}–{n(shown[b].max)}</span>
             </span>
           ))}
         </div>

@@ -305,7 +305,7 @@ describe('RangeSummary calorie ranges', () => {
     expect(container.querySelectorAll('.protein .range-energy')).toHaveLength(0)
     // The key runs lowest first, like the scale: fast fat loss, slow, maintenance.
     const items = [...document.querySelectorAll('.range-energy-item')].map((el) => el.textContent)
-    expect(items).toEqual(['Fast fat loss1,500–1,700', 'Slow fat loss1,800–2,000', 'Maintenance2,200–2,400'])
+    expect(items).toEqual(['Fast loss 1,500–1,700', 'Slow loss 1,800–2,000', 'Maintain 2,200–2,400'])
     expect(screen.getByText('Averaging 1,900 kcal: in the slow fat-loss range.')).toBeInTheDocument()
     expect(screen.getByText(/Five sessions, mostly lifting/)).toBeInTheDocument()
   })

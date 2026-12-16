@@ -9,7 +9,7 @@ import type {
   RangeView, Settings, WaterLog, WorkoutKind, WorkoutLog, WorkoutPlan,
 } from '../src/types.ts'
 import {
-  addDays, alcoholCalories, DEFAULT_GOALS, daysBetween, energyPlace, isDateString, localDate, mondayOf, resolveGoals, round1, scale,
+  addDays, alcoholCalories, DEFAULT_GOALS, daysBetween, energyPlace, isDateString, localDate, mondayOf, plainNote, resolveGoals, round1, scale,
   scoreDays, scoreDogWalks, scoreMeditation, scoreWater, streakThrough, sumDay,
 } from '../src/lib/nutrition.ts'
 import { energyFingerprint } from './energy.ts'
@@ -983,7 +983,9 @@ export class Store {
     const row = this.stmts.selectEnergy.get(fingerprint) as { body: string; model: string; at: number } | undefined
     if (!row) return null
     try {
-      return { ...(JSON.parse(row.body) as Omit<EnergyRanges, 'model' | 'at'>), model: row.model, at: row.at }
+      const body = JSON.parse(row.body) as Omit<EnergyRanges, 'model' | 'at'>
+      // Notes saved before the model was told not to echo its JSON keys ("slowLoss") are cleaned here too.
+      return { ...body, note: plainNote(body.note ?? ''), model: row.model, at: row.at }
     } catch {
       return null
     }

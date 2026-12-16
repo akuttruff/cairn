@@ -190,8 +190,15 @@ button:disabled { opacity: 0.45; cursor: default; }
 .bar.over .bar-fill { background: var(--rust); }
 /* The day's drinks on the calorie bar: the end of the fill, recoloured. It sits over the fill and adds no length. */
 .bar-part { position: absolute; top: 0; bottom: 0; background: var(--c-alcohol); border-radius: 0 4px 4px 0; transition: left 0.35s ease, width 0.35s ease; }
-.cal-drinks { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-family: var(--mono); font-size: 12px; color: var(--paper-dim); }
-.cal-drinks-key { width: 8px; height: 8px; border-radius: 2px; background: var(--c-alcohol); flex: 0 0 auto; }
+/* Where the day lands among the ranges, in plain text, with a chip of that range's color when it's in one. */
+.cal-place { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 4px; font-size: 13px; color: var(--paper-dim); }
+.cal-place.maintenance::before, .cal-place.slowLoss::before, .cal-place.fastLoss::before {
+  content: ''; width: 8px; height: 8px; border-radius: 50%; flex: 0 0 auto;
+}
+.cal-place.maintenance::before { background: var(--band-maintenance); }
+.cal-place.slowLoss::before { background: var(--band-slowLoss); }
+.cal-place.fastLoss::before { background: var(--band-fastLoss); }
+.cal-drinks { white-space: nowrap; }
 .macro-grid .bar { height: 6px; }
 /* Marks the bottom of a goal's range (the top is the bar's own end) -- a
    thin line, not another color, so it reads as a marker, not a second fill. */
@@ -1123,38 +1130,47 @@ button:disabled { opacity: 0.45; cursor: default; }
 }
 /* The add button floats above the tabs: lift it clear of the bar too. */
 .app:has(.rest-bar) .fab { bottom: calc(var(--tabs-h) + var(--rest-h) + 14px); }
-/* The calorie ranges from the model: one hue at three depths, deepest for maintenance (the most kcal), so the
-   bands read as a scale rather than three unrelated things. A gap of the card's own surface separates them. */
+/* The calorie ranges from the model: a hue each -- violet, green, blue; none of them the rust that marks a miss.
+   Checked as a palette on this card's surface (lightness, chroma, colorblind and normal-vision separation, 3:1).
+   The model's ranges can overlap, so each band is a see-through fill with its own edges: an overlap shows as both. */
 :root {
-  --band-fastLoss: color-mix(in srgb, var(--c-calories) 22%, var(--bg-raised));
-  --band-slowLoss: color-mix(in srgb, var(--c-calories) 38%, var(--bg-raised));
-  --band-maintenance: color-mix(in srgb, var(--c-calories) 56%, var(--bg-raised));
+  --band-fastLoss: #B07AD8;
+  --band-slowLoss: #3DAE6E;
+  --band-maintenance: #3B8FE0;
 }
-.range-energy { stroke: var(--bg-raised); stroke-width: 2; }
-.range-energy.maintenance { fill: var(--band-maintenance); }
-.range-energy.slowLoss { fill: var(--band-slowLoss); }
-.range-energy.fastLoss { fill: var(--band-fastLoss); }
-/* Zoomed to the ranges: taller, white dots ringed in the surface, the joining line in ink rather than the series hue. */
+.range-energy { fill-opacity: 0.3; stroke-width: 1.5; }
+.range-energy.maintenance { fill: var(--band-maintenance); stroke: var(--band-maintenance); }
+.range-energy.slowLoss { fill: var(--band-slowLoss); stroke: var(--band-slowLoss); }
+.range-energy.fastLoss { fill: var(--band-fastLoss); stroke: var(--band-fastLoss); }
+/* Zoomed to the ranges: taller; each dot wears the color of the range it lands in (white between or past them),
+   ringed in the surface; the joining line in ink rather than a series hue. */
 .range-chart-plot.ranged { height: 150px; }
 .range-chart-plot.ranged .range-dot { background: var(--paper); box-shadow: 0 0 0 2px var(--bg-raised); }
+.range-chart-plot.ranged .range-dot.maintenance { background: var(--band-maintenance); }
+.range-chart-plot.ranged .range-dot.slowLoss { background: var(--band-slowLoss); }
+.range-chart-plot.ranged .range-dot.fastLoss { background: var(--band-fastLoss); }
 .range-chart-plot.ranged .range-line { stroke: var(--paper); opacity: 0.55; stroke-width: 1.5; }
 .range-chart-plot.ranged .range-val { color: var(--paper); }
 .range-energy-note { margin-top: 6px; font-size: 11px; color: var(--paper-dim); line-height: 1.45; display: grid; gap: 3px; }
 /* The ranges' key: three columns, lowest first like the scale, each a swatch and name over its numbers. */
-.range-energy-key, .cal-band-key { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; font-size: 11px; color: var(--paper-dim); }
-.range-energy-item, .cal-band-item { display: grid; grid-template-columns: auto 1fr; column-gap: 5px; align-items: center; }
-.range-energy-item .nums, .cal-band-item .nums { grid-column: 2; font-family: var(--mono); color: var(--paper); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.range-energy-key .key, .cal-band-key .key { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
+/* The ranges' key: one line (wrapping only on a narrow phone), lowest first like the scale. */
+.range-energy-key, .cal-band-key { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 11px; color: var(--paper-dim); }
+.range-energy-item, .cal-band-item { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.range-energy-item .nums, .cal-band-item .nums { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.range-energy-key .key, .cal-band-key .key { display: inline-block; width: 8px; height: 8px; border-radius: 2px; }
 .key.maintenance { background: var(--band-maintenance); }
 .key.slowLoss { background: var(--band-slowLoss); }
 .key.fastLoss { background: var(--band-fastLoss); }
 .range-energy-model { opacity: 0.7; font-family: var(--mono); font-size: 10px; }
 /* Day view: the fill over a strip of the ranges on the same scale, a tick where the day stands. */
-.cal-scale { display: grid; gap: 4px; }
-.cal-bands { position: relative; height: 10px; border-radius: 3px; background: var(--bg); }
-.cal-band { position: absolute; top: 0; bottom: 0; border-left: 2px solid var(--bg-raised); }
+.cal-scale { display: grid; gap: 8px; margin: 12px 0 4px; }
+.cal-bands { position: relative; height: 8px; border-radius: 4px; background: var(--bg); }
+.cal-band { position: absolute; top: 0; bottom: 0; border-radius: 4px; }
 .cal-band.maintenance { background: var(--band-maintenance); }
 .cal-band.slowLoss { background: var(--band-slowLoss); }
 .cal-band.fastLoss { background: var(--band-fastLoss); }
-.cal-marker { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--paper); border-radius: 1px; }
+/* Where two ranges overlap, the lower one takes the bottom half, so both stay visible. */
+.cal-band.overlapped { top: 50%; border-radius: 0 0 4px 4px; }
+/* The day: a white dot ringed in the card's surface, standing out from every range. */
+.cal-marker { position: absolute; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: var(--paper); box-shadow: 0 0 0 3px var(--bg-raised); }
 .nutrient-fields.goal-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }

@@ -252,6 +252,15 @@ export function whereIn(kcal: number, r: Pick<EnergyRanges, EnergyBand>): string
 
 /** The ranges' own names, for keys and labels. */
 export const ENERGY_LABEL: Record<EnergyBand, string> = { maintenance: 'Maintenance', slowLoss: 'Slow fat loss', fastLoss: 'Fast fat loss' }
+/** Short names, for a key that has to fit on one line. */
+export const ENERGY_SHORT: Record<EnergyBand, string> = { maintenance: 'Maintain', slowLoss: 'Slow loss', fastLoss: 'Fast loss' }
+
+/** A model's note with the JSON keys it echoed ("slowLoss") turned back into the ranges' own names. */
+export function plainNote(note: string): string {
+  return note
+    .replace(/\bslowLoss\b/g, 'slow fat loss')
+    .replace(/\bfastLoss\b/g, 'fast fat loss')
+}
 
 /**
  * Per nutrient, how many of the logged days met that day's own goal. Days

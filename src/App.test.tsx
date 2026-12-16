@@ -1210,8 +1210,12 @@ describe('App', () => {
     render(<App />)
     expect(await screen.findByText('In the maintenance range')).toBeInTheDocument()
     const slow = screen.getByText('1,800–2,000').closest('.cal-band-item')!
-    expect(slow).toHaveTextContent('Slow fat loss1,800–2,000')
-    expect(screen.getByRole('progressbar', { name: 'Calories' })).toHaveAttribute('aria-valuetext', '2350 kcal, maintenance range')
+    expect(slow).toHaveTextContent('Slow loss 1,800–2,000')
+    const meter = screen.getByRole('meter', { name: 'Calories' })
+    expect(meter).toHaveAttribute('aria-valuetext', '2350 kcal, maintenance range')
+    // The scale is zoomed to the ranges: 200 below fast loss's bottom to 200 past maintenance's top.
+    expect(meter).toHaveAttribute('aria-valuemin', '1300')
+    expect(meter).toHaveAttribute('aria-valuemax', '2600')
     expect(screen.queryByText(/over/)).not.toBeInTheDocument()
   })
 
@@ -1225,7 +1229,7 @@ describe('App', () => {
       'POST /api/energy': () => { written = true; return range() },
     })
     render(<App />)
-    expect((await screen.findByText('1,500–1,700')).closest('.cal-band-item')).toHaveTextContent('Fast fat loss')
+    expect((await screen.findByText('1,500–1,700')).closest('.cal-band-item')).toHaveTextContent('Fast loss')
     expect(calls.find((c) => c.method === 'POST' && c.url === '/api/energy')!.body).toEqual({ start: TODAY, end: TODAY })
   })
 
@@ -1379,7 +1383,7 @@ describe('App', () => {
     ]))
   })
 
-  it('shows how much of the logged calories came from alcohol, as part of the calorie bar', async () => {
+  it('says how much of the logged calories came from alcohol, beside where the day lands', async () => {
     const wine = entry({ id: 'w1', meal: 'dinner', name: 'Alcoholic beverage, wine, table, white', nutrients: { calories: 241, protein: 0.2, fat: 0, carbs: 7.6, fiber: 0 } })
     stubApi({
       [`GET /api/day/${TODAY}`]: day([entry(), wine], {
@@ -1390,14 +1394,12 @@ describe('App', () => {
     render(<App />)
     const card = await screen.findByRole('region', { name: 'Daily totals' })
     expect(within(card).getByText('1200')).toBeInTheDocument() // the total is what was logged, nothing added
-    expect(within(card).getByText('210 kcal from alcohol')).toBeInTheDocument() // 241 less the wine's carbs and protein
-    const bar = within(card).getByRole('progressbar', { name: 'Calories' })
-    expect(bar).toHaveAttribute('aria-valuenow', '1200')
-    expect(bar).toHaveAttribute('aria-valuetext', '1200 kcal, below fast fat loss, 210 of it from alcohol')
-    // The scale runs to 2800 (12% past maintenance's top): the alcohol is the last 210 of the fill, from 990 to 1200.
-    const part = within(bar).getByTestId('bar-part')
-    expect(parseFloat(part.style.left)).toBeCloseTo((990 / 2800) * 100, 1)
-    expect(parseFloat(part.style.width)).toBeCloseTo((210 / 2800) * 100, 1)
+    // 241 less the wine's carbs and protein, on the same line as where the day lands.
+    expect(within(card).getByText('Below fast fat loss', { exact: false })).toHaveTextContent('Below fast fat loss · 210 kcal from alcohol')
+    const meter = within(card).getByRole('meter', { name: 'Calories' })
+    expect(meter).toHaveAttribute('aria-valuenow', '1200')
+    // A day short of the ranges pulls the scale's left end down to show it.
+    expect(meter).toHaveAttribute('aria-valuemin', '1100')
   })
 
   it('takes nothing from the Alcohol card: drinks ticked there add no calories anywhere', async () => {

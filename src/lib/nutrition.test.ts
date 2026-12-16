@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   addDays, addMonths, alcoholCalories, alcoholCaloriesLogged, dogWalksMet, scoreDogWalks, calorieMismatch, daysBetween, emptyNutrients, endOfMonth, goalDirection, goalLabel,
-  energyPlace, goalMet, goalRangeFor, goalStatus, hasGoal, inPlace, whereIn,
+  energyPlace, goalMet, goalRangeFor, goalStatus, hasGoal, inPlace, plainNote, whereIn,
   impliedCalories,
   isDateString, localDate, macroCalories, mondayOf, meditationMet, progress, rangeStatus, resolveGoals, scale, scoreDays, scoreMeditation,
   scoreWater, startOfMonth, streakThrough, sumDay, sumNutrients,
@@ -209,6 +209,10 @@ describe('energyPlace', () => {
     const touching = { maintenance: { min: 2450, max: 2650 }, slowLoss: { min: 2250, max: 2450 }, fastLoss: { min: 2050, max: 2250 } }
     expect(energyPlace(2450, touching)).toBe('maintenance')
     expect(energyPlace(2250, touching)).toBe('slowLoss')
+  })
+
+  it('turns a JSON key the model echoed in its note back into a range name', () => {
+    expect(plainNote('prioritize the slowLoss range; fastLoss only short-term')).toBe('prioritize the slow fat loss range; fast fat loss only short-term')
   })
 
   it('names both sides of a gap', () => {
