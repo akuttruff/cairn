@@ -180,8 +180,7 @@ store.setSettings({ lmStudioUrl: 'http://127.0.0.1:1234', researchModel: 'qwen/q
 // Notes a small model would write on the week before this one, this week so far, and the month; saved against the
 // data as it stands, so the app shows them instead of asking a model that is not running.
 const note = (start: string, end: string, text: string): void => store.saveNotes(start, end, fingerprint(store.getRange(start, end)), text, 'qwen/qwen3.5-9b')
-const sunday = addDays(today, -new Date(`${today}T12:00:00`).getDay())
-note(addDays(sunday, -7), addDays(sunday, -1), 'A steady week: protein landed within a few grams of the goal every day, and fiber cleared it on all seven. Calories ran under the ceiling on the rest days and right at it on the two lifting days, which is the shape you want.\n\nWater was the weak spot, with three days under 80 oz. The dog walks and the two yoga sessions kept the rest days from being sedentary.')
-note(sunday, addDays(sunday, 6), 'One day in, and it is a good one: under the calorie cap, protein three grams short, fat and fiber met. Keep the second bottle of water earlier in the afternoon.')
+note(addDays(monday, -7), addDays(monday, -1), 'A steady week: protein landed within a few grams of the goal every day, and fiber cleared it on all seven. Calories ran under the ceiling on the rest days and right at it on the two lifting days, which is the shape you want.\n\nWater was the weak spot, with three days under 80 oz. The dog walks and the two yoga sessions kept the rest days from being sedentary.')
+note(monday, addDays(monday, 6), 'One day in, and it is a good one: under the calorie cap, protein three grams short, fat and fiber met. Keep the second bottle of water earlier in the afternoon.')
 note(`${today.slice(0, 7)}-01`, addDays(`${today.slice(0, 7)}-01`, 30), 'Fourteen days logged this month. The pattern is clear and worth keeping: protein on target, fiber comfortably over, calories under on rest days. The lifting days are the only ones that press the calorie ceiling, and they should.')
 console.log(`seeded ${dir} for ${day(6)} to ${today}`)
