@@ -1164,35 +1164,44 @@ button:disabled { opacity: 0.45; cursor: default; }
 .key.slowLoss { background: var(--band-slowLoss); }
 .key.fastLoss { background: var(--band-fastLoss); }
 .range-energy-model { opacity: 0.7; font-family: var(--mono); font-size: 10px; }
-/* Day view: a lane per range, named in place, a line down through them where the day stands, the edges below. */
-.cal-scale { display: grid; gap: 4px; margin: 14px 0 4px; }
-.cal-lanes { position: relative; padding-top: 18px; }
-.cal-lane { position: relative; height: 20px; }
-.cal-lane-bar { position: absolute; top: 6px; height: 8px; border-radius: 4px; }
-.cal-lane.maintenance .cal-lane-bar { background: var(--band-maintenance); }
-.cal-lane.slowLoss .cal-lane-bar { background: var(--band-slowLoss); }
-.cal-lane.fastLoss .cal-lane-bar { background: var(--band-fastLoss); }
-/* The day: a white line from its number down through every lane. */
-.cal-today { position: absolute; top: 16px; bottom: 0; width: 2px; margin-left: -1px; background: var(--paper); border-radius: 1px; }
-.cal-today-val {
-  position: absolute; top: 0; transform: translateX(-50%); padding: 0 4px; background: var(--bg-raised);
-  font-family: var(--mono); font-size: 12px; line-height: 16px; color: var(--paper); font-variant-numeric: tabular-nums;
+/* Day view: one gauge split into the ranges, each named inside its zone, a caret and line where the day stands. */
+.cal-scale { display: grid; gap: 4px; margin: 14px 0 4px; container-type: inline-size; }
+.cal-gauge { position: relative; padding-top: 12px; }
+.cal-zones { position: relative; height: 24px; border-radius: 6px; background: var(--bg); overflow: hidden; }
+.cal-zone {
+  position: absolute; top: 0; bottom: 0; display: flex; align-items: center; justify-content: center;
+  overflow: hidden; white-space: nowrap; text-overflow: clip;
+  font-size: 11px; font-weight: 600; color: #1E1E1E;
 }
-.cal-axis { position: relative; height: 16px; border-top: 1px solid var(--line); padding-top: 2px; }
+/* A hairline of the card between zones, so where one range ends and the next begins reads even in one color. */
+/* The day so far, from zero: a quiet fill under the zones, so it shows where no range is yet. */
+.cal-fill { position: absolute; top: 0; bottom: 0; left: 0; background: rgba(255, 255, 255, 0.16); }
+.cal-zone + .cal-zone { box-shadow: inset 2px 0 0 var(--bg-raised); }
+.cal-zone.maintenance { background: var(--band-maintenance); }
+.cal-zone.slowLoss { background: var(--band-slowLoss); }
+.cal-zone.fastLoss { background: var(--band-fastLoss); }
+/* The day: a white line through the gauge, ringed in the card's surface, and a caret above it. */
+.cal-today { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--paper); box-shadow: 0 0 0 1px var(--bg-raised); }
+.cal-caret {
+  position: absolute; top: 2px; width: 0; height: 0; margin-left: -6px;
+  border-left: 6px solid transparent; border-right: 6px solid transparent; border-top: 8px solid var(--paper);
+}
+.cal-axis { position: relative; height: 16px; }
 .cal-axis span {
-  position: absolute; top: 3px; transform: translateX(-50%);
+  position: absolute; top: 0; transform: translateX(-50%);
   font-family: var(--mono); font-size: 11px; color: var(--paper-dim); font-variant-numeric: tabular-nums;
 }
-/* Under the axis, each range's name centered under its span, with a chip of its color. */
-.cal-axis-names { position: relative; height: 18px; }
-.cal-axis-name {
-  position: absolute; top: 0; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 4px;
-  font-size: 12px; color: var(--paper-dim); white-space: nowrap;
+.cal-axis span:first-child { transform: none; }
+.cal-key { display: none; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--paper-dim); }
+.cal-key-num { font-family: var(--mono); font-size: 11px; }
+.cal-key > span::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; vertical-align: 0; }
+.cal-key > .fastLoss::before { background: var(--band-fastLoss); }
+.cal-key > .slowLoss::before { background: var(--band-slowLoss); }
+.cal-key > .maintenance::before { background: var(--band-maintenance); }
+@container (max-width: 560px) {
+  .cal-zone-name, .cal-axis .mid { display: none; }
+  .cal-key { display: flex; }
 }
-.cal-axis-name::before { content: ''; width: 8px; height: 8px; border-radius: 2px; }
-.cal-axis-name.maintenance::before { background: var(--band-maintenance); }
-.cal-axis-name.slowLoss::before { background: var(--band-slowLoss); }
-.cal-axis-name.fastLoss::before { background: var(--band-fastLoss); }
 /* Regenerate: a pill under the ranges, like the day's other actions, with any error beside it. */
 .cal-regen { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 8px; }
 .cal-regen .holiday-toggle:disabled { opacity: 0.6; cursor: default; }
