@@ -188,7 +188,7 @@ note(`${today.slice(0, 7)}-01`, addDays(`${today.slice(0, 7)}-01`, 30), 'Fourtee
 // (the weeks still ahead too: the month view asks for every week it shows).
 for (let week = mondayOf(`${today.slice(0, 7)}-01`); week <= addDays(`${today.slice(0, 7)}-01`, 30); week = addDays(week, 7)) {
   store.saveEnergy(energyFingerprint(store.energyWeek(week)), {
-    maintenance: { min: 2100, max: 2300 }, slowLoss: { min: 1750, max: 1950 }, fastLoss: { min: 1500, max: 1650 },
+    maintenance: { min: 2000, max: 2300 }, slowLoss: { min: 1700, max: 2000 }, fastLoss: { min: 1450, max: 1700 },
     note: 'Three lifting days and two WODs carry most of the burn; the yoga and pilates add little. Eat toward the top of a range on the heavy days.',
     model: 'qwen/qwen3.8-27b', at: Date.now(),
   })

@@ -20,7 +20,7 @@ export const ENERGY_TIMEOUT_MS = 5 * 60_000
 /** Room for the thinking as well as the short answer. */
 export const ENERGY_MAX_TOKENS = 8000
 /** Part of the fingerprint: changing the prompt in a way that should redo every week means bumping this. */
-const PROMPT_VERSION = 2
+const PROMPT_VERSION = 3
 
 export const ENERGY_PROMPT = [
   'You are a sports nutrition coach. From someone\'s basal metabolic rate (BMR) and one week of their training plan,',
@@ -30,6 +30,8 @@ export const ENERGY_PROMPT = [
   'Judge each session by what it actually is: an easy yoga flow burns far less than heavy lifting or a hard conditioning workout,',
   'and a deload week less than a full one. Sessions marked optional may not happen: count them for half.',
   'Ranges are whole kcal per day, each 100 to 300 wide, fastLoss below slowLoss below maintenance.',
+  'Together they must cover one unbroken span, meeting end to end with no gap and no overlap:',
+  'fastLoss\'s max is exactly slowLoss\'s min, and slowLoss\'s max is exactly maintenance\'s min.',
   'Reply with JSON only, no other text: {"maintenance":[min,max],"slowLoss":[min,max],"fastLoss":[min,max],"note":"at most two',
   'short sentences, under 45 words in all, addressed as you, on what drives these numbers or what to watch for"}.',
   'In the note, name the ranges as maintenance, slow fat loss and fast fat loss, never by their JSON keys.',
@@ -127,6 +129,15 @@ export function parseRanges(text: string): Omit<EnergyRanges, 'model' | 'at'> | 
   if (!maintenance || !slowLoss || !fastLoss) return null
   // Each range lower than the one above it.
   if (!(fastLoss.min <= slowLoss.min && slowLoss.min <= maintenance.min && fastLoss.max <= slowLoss.max && slowLoss.max <= maintenance.max)) return null
+  // The three meet end to end, so every figure lands in exactly one. A model that leaves a gap or an
+  // overlap anyway has it closed at the middle of the two edges.
+  const low = Math.round((fastLoss.max + slowLoss.min) / 2)
+  const high = Math.round((slowLoss.max + maintenance.min) / 2)
+  if (!(fastLoss.min < low && low < high && high < maintenance.max)) return null
+  fastLoss.max = low
+  slowLoss.min = low
+  slowLoss.max = high
+  maintenance.min = high
   const note = typeof json.note === 'string' ? wholeSentences(plainNote(json.note.replace(/\*\*(.+?)\*\*/g, '$1').trim()), NOTE_MAX) : ''
   return { maintenance, slowLoss, fastLoss, note }
 }

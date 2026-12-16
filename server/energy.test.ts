@@ -50,14 +50,22 @@ describe('energyFingerprint', () => {
 })
 
 describe('parseRanges', () => {
-  const GOOD = { maintenance: [2200, 2400], slowLoss: [1800, 2000], fastLoss: [1500, 1700], note: '**Mostly** lifting.' }
+  const GOOD = { maintenance: [2000, 2300], slowLoss: [1750, 2000], fastLoss: [1500, 1750], note: '**Mostly** lifting.' }
 
   it('reads the three ranges and the note, even with prose around the JSON', () => {
     expect(parseRanges(`Here you go:\n${JSON.stringify(GOOD)}`)).toEqual({
-      maintenance: { min: 2200, max: 2400 }, slowLoss: { min: 1800, max: 2000 }, fastLoss: { min: 1500, max: 1700 }, note: 'Mostly lifting.',
+      maintenance: { min: 2000, max: 2300 }, slowLoss: { min: 1750, max: 2000 }, fastLoss: { min: 1500, max: 1750 }, note: 'Mostly lifting.',
     })
     // A pair given high-to-low, or as text with a comma, still reads.
-    expect(parseRanges(JSON.stringify({ ...GOOD, maintenance: ['2,400', 2200] }))?.maintenance).toEqual({ min: 2200, max: 2400 })
+    expect(parseRanges(JSON.stringify({ ...GOOD, maintenance: ['2,300', 2000] }))?.maintenance).toEqual({ min: 2000, max: 2300 })
+  })
+
+  it('closes a gap or an overlap between ranges at its middle, so the three meet end to end', () => {
+    // A gap of 200 between slow loss and maintenance; fast and slow loss overlapping by 100.
+    const r = parseRanges(JSON.stringify({ maintenance: [2200, 2500], slowLoss: [1700, 2000], fastLoss: [1500, 1800], note: '' }))
+    expect(r).toMatchObject({
+      fastLoss: { min: 1500, max: 1750 }, slowLoss: { min: 1750, max: 2100 }, maintenance: { min: 2100, max: 2500 },
+    })
   })
 
   it("refuses ranges that don't hold together", () => {

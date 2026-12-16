@@ -344,7 +344,7 @@ describe('reading a label', () => {
 
 describe('calorie ranges', () => {
   const MON = '2026-09-21'
-  const REPLY = { maintenance: [2200, 2400], slowLoss: [1800, 2000], fastLoss: [1500, 1700], note: 'Mostly lifting.' }
+  const REPLY = { maintenance: [2000, 2400], slowLoss: [1750, 2000], fastLoss: [1500, 1750], note: 'Mostly lifting.' }
   const model = () => {
     upstream.mockImplementation(async (url: string) => {
       if (url.endsWith('/api/v1/models')) return new Response(JSON.stringify({ models: [{ type: 'llm', key: 'coach', loaded_instances: [{ id: 'coach' }] }] }))
@@ -368,8 +368,8 @@ describe('calorie ranges', () => {
     const res = await call('POST', '/api/energy', { start: MON, end: '2026-10-04' })
     expect(res.status).toBe(200)
     const days = res.body.days as { energy: { maintenance: unknown; model: string } | null }[]
-    expect(days[0]!.energy).toMatchObject({ maintenance: { min: 2200, max: 2400 }, model: 'coach' })
-    expect(days[13]!.energy).toMatchObject({ maintenance: { min: 2200, max: 2400 } })
+    expect(days[0]!.energy).toMatchObject({ maintenance: { min: 2000, max: 2400 }, model: 'coach' })
+    expect(days[13]!.energy).toMatchObject({ maintenance: { min: 2000, max: 2400 } })
     expect(res.body.energy).toEqual({ missing: [], band: null })
     // Both weeks have the default plan: one question covers them.
     expect(upstream.mock.calls.filter(([u]) => String(u).endsWith('/api/v1/chat'))).toHaveLength(1)
