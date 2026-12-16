@@ -14,6 +14,7 @@ import BodyCard from './components/BodyCard.tsx'
 import MealList from './components/MealList.tsx'
 import RangeSummary from './components/RangeSummary.tsx'
 import { TrainBlock, TrainToday, TrainWeek } from './components/train/TrainView.tsx'
+import RestTimer from './components/RestTimer.tsx'
 import Library from './components/train/Library.tsx'
 import CoachSheet from './components/train/CoachSheet.tsx'
 import AddSheet from './components/AddSheet.tsx'
@@ -274,6 +275,7 @@ export default function App() {
         </button>
       )}
 
+      <RestTimer />
       <SectionTabs section={section} onChange={setSection} />
 
       <CoachSheet

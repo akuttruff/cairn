@@ -1091,3 +1091,28 @@ button:disabled { opacity: 0.45; cursor: default; }
 .lmm-row.loaded .lmm-btn { border-color: var(--rust); color: var(--rust); }
 .lmm-btn:disabled { opacity: 0.5; }
 .lmm-link { background: none; border: none; padding: 0; color: var(--amber); text-decoration: underline; font-size: inherit; }
+
+/* --- Rest timer ---------------------------------------------------------------- */
+/* A row between the page and the section tabs while resting between sets; the page scrolls above it, nothing is covered. */
+:root { --rest-h: 56px; }
+.rest-bar {
+  position: relative; flex: 0 0 var(--rest-h); display: flex; align-items: center; gap: 8px; padding: 0 12px;
+  border-top: 1px solid var(--line); background: var(--bg-raised); overflow: hidden;
+}
+.rest-fill {
+  position: absolute; inset: 0; transform-origin: left; pointer-events: none;
+  background: color-mix(in srgb, var(--c-workout) 18%, transparent); transition: transform 0.25s linear;
+}
+.rest-text { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.rest-label { font-size: 11px; color: var(--paper-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rest-time { font-family: var(--mono); font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--c-workout); line-height: 1.1; }
+.rest-btn {
+  position: relative; flex: 0 0 auto; display: inline-flex; align-items: center; gap: 2px; height: 38px; padding: 0 10px;
+  border-radius: 10px; border: 1px solid var(--line); background: var(--bg); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums;
+}
+.rest-btn:active { background: var(--bg-raised); }
+.rest-skip { color: var(--c-workout); border-color: var(--c-workout); }
+.rest-bar.over { background: color-mix(in srgb, var(--c-workout) 30%, var(--bg-raised)); }
+.rest-bar.over .rest-time { color: var(--paper); }
+/* The add button floats above the tabs: lift it clear of the bar too. */
+.app:has(.rest-bar) .fab { bottom: calc(var(--tabs-h) + var(--rest-h) + 14px); }

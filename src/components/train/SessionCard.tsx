@@ -5,6 +5,8 @@ import { api } from '../../lib/api.ts'
 import { kindView } from '../../lib/workoutIcons.ts'
 import { dayLabel } from '../../lib/format.ts'
 import { lastSets } from '../../lib/training/last.ts'
+import { localDate } from '../../lib/nutrition.ts'
+import { cancelRestFor, startRest } from '../../lib/restTimer.ts'
 import type { LastTime, ResolvedItem, ResolvedSession, ResolvedSet, TrainingDay, WodView, WorkoutKindDef } from '../../types.ts'
 
 interface SessionCardProps {
@@ -176,6 +178,10 @@ function SetRow({ date, item, set, onDay }: { date: string; item: ResolvedItem; 
     try {
       const res = await api.logSet({ date, itemId: item.id, setIndex: set.index, ...values, done: values !== null, ...(change ? { change: true } : {}) })
       onDay(res.day)
+      // A set just done today starts the rest; fixing a set's numbers, or catching up on another day, doesn't.
+      const owner = `${date}:${item.id}:${set.index}`
+      if (values === null) cancelRestFor(owner)
+      else if (!set.log && date === localDate()) startRest(item.lift ?? item.name, item.name, owner)
       if (res.newPr) {
         const pr = res.newPr
         toast(`${pr.weight} lb beats your ${pr.name} PR`, {

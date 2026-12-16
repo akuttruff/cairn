@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event'
 import App from './App.tsx'
 import { chime } from './lib/chime.ts'
+import { stopRest } from './lib/restTimer.ts'
 import { addDays, localDate, mondayOf } from './lib/nutrition.ts'
 import { DEFAULT_WORKOUT_KINDS } from './types.ts'
 import type { DayView, Entry, Food, Goals, RangeView, TrainingDay } from './types.ts'
@@ -108,7 +109,7 @@ async function goTo(section: 'Habits' | 'Train', view?: string): Promise<void> {
   if (view) await user.click(await screen.findByRole('tab', { name: view }))
 }
 
-beforeEach(() => { vi.unstubAllGlobals(); vi.mocked(chime).mockClear() })
+beforeEach(() => { vi.unstubAllGlobals(); vi.mocked(chime).mockClear(); localStorage.removeItem('cairn.restLengths'); stopRest() })
 
 describe('App', () => {
   it('shows the day totals against goals, and entries under their meal', async () => {
@@ -2366,6 +2367,33 @@ describe('App', () => {
       await user.click(within(legs).getByRole('button', { name: 'Set 1: 5 × 75 lb' }))
       await waitFor(() => expect(calls.some((c) => c.method === 'PUT' && c.url === '/api/training/sets')).toBe(true))
       expect(calls.find((c) => c.method === 'PUT' && c.url === '/api/training/sets')!.body).toEqual({ date: TODAY, itemId: 'back-squat', setIndex: 0, reps: 5, weight: 75, seconds: null, done: true })
+    })
+
+    it('starts the rest timer when a set is ticked today, and takes it back when the set is unticked', async () => {
+      const logged = training()
+      logged.sessions[0]!.items[0]!.sets![0]!.log = { id: 'l1', reps: 5, weight: 75, seconds: null, done: true }
+      const { user } = await openTrain({ 'GET /api/training': training(), 'PUT /api/training/sets': { day: logged, newPr: null } })
+      const legs = await screen.findByRole('region', { name: 'Legs' })
+      expect(screen.queryByRole('region', { name: 'Rest timer' })).not.toBeInTheDocument()
+      await user.click(within(legs).getByRole('button', { name: 'Set 1: 5 × 75 lb' }))
+      const timer = await screen.findByRole('region', { name: 'Rest timer' })
+      expect(timer).toHaveTextContent('Rest · Back squat')
+      expect(within(timer).getByRole('timer')).toHaveTextContent('1:30')
+      await user.click(within(legs).getByRole('button', { name: 'Set 1: 5 × 75 lb' }))
+      await waitFor(() => expect(screen.queryByRole('region', { name: 'Rest timer' })).not.toBeInTheDocument())
+    })
+
+    it("doesn't start the rest timer for a set logged on another day", async () => {
+      const next = addDays(TODAY, 1)
+      const { calls, user } = await openTrain({ [`GET /api/day/${next}`]: { ...day([]), date: next }, [`GET /api/training?date=${next}`]: training({ date: next }), 'GET /api/training': training(), 'PUT /api/training/sets': { day: training({ date: next }), newPr: null } })
+      await screen.findByRole('region', { name: 'Legs' })
+      await user.click(screen.getByRole('button', { name: 'Next day' }))
+      await waitFor(() => expect(calls.some((c) => c.url === `/api/training?date=${next}`)).toBe(true))
+      const legs = await screen.findByRole('region', { name: 'Legs' })
+      await waitFor(() => expect(legs.closest('.settling')).toHaveAttribute('aria-busy', 'false'))
+      await user.click(within(legs).getByRole('button', { name: 'Set 1: 5 × 75 lb' }))
+      await waitFor(() => expect(calls.find((c) => c.method === 'PUT' && c.url === '/api/training/sets')?.body).toMatchObject({ date: next }))
+      expect(screen.queryByRole('region', { name: 'Rest timer' })).not.toBeInTheDocument()
     })
 
     it('takes what was actually lifted, and offers a beaten PR', async () => {

@@ -1,6 +1,7 @@
 /**
  * A short chime for "your answer is ready": two quick rising notes when
- * something finished, two falling ones when it failed. Made with Web Audio,
+ * something finished, two falling ones when it failed, and three for "rest
+ * is over, next set". Made with Web Audio,
  * so there is no sound file to ship or cache.
  *
  * iPhone Safari only lets a page make sound that a tap started, and the
@@ -12,7 +13,7 @@
  * Web Audio follows the phone's silent switch, so a muted phone stays quiet.
  */
 
-export type ChimeTone = 'done' | 'failed'
+export type ChimeTone = 'done' | 'failed' | 'go'
 
 let ctx: AudioContext | null = null
 
@@ -51,6 +52,7 @@ export function listenForChimeUnlock(): void {
 const NOTES: Record<ChimeTone, number[]> = {
   done: [659.25, 987.77], // E5 then B5
   failed: [523.25, 392], // C5 then G4
+  go: [783.99, 783.99, 1046.5], // G5, G5, C6
 }
 
 function play(c: AudioContext, tone: ChimeTone): void {
