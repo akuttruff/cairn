@@ -1233,6 +1233,26 @@ describe('App', () => {
     expect(calls.find((c) => c.method === 'POST' && c.url === '/api/energy')!.body).toEqual({ start: TODAY, end: TODAY })
   })
 
+  it('works the ranges out again on Regenerate, and shows the new ones', async () => {
+    const user = userEvent.setup()
+    const old = {
+      maintenance: { min: 2200, max: 2400 }, slowLoss: { min: 1800, max: 2200 }, fastLoss: { min: 1500, max: 1800 }, note: '', model: 'm', at: 1,
+    }
+    const fresh = { ...old, maintenance: { min: 2000, max: 2300 }, slowLoss: { min: 1650, max: 2000 }, fastLoss: { min: 1500, max: 1650 } }
+    let redone = false
+    const calls = stubApi({
+      [`GET /api/day/${TODAY}`]: () => day([], { energy: { ranges: redone ? fresh : old, missing: false } }),
+      'POST /api/energy': () => { redone = true; return range() },
+    })
+    render(<App />)
+    await screen.findByText('2,200–2,400')
+    // Nothing is asked for while the week has ranges.
+    expect(calls.some((c) => c.url === '/api/energy')).toBe(false)
+    await user.click(screen.getByRole('button', { name: 'Regenerate' }))
+    expect(await screen.findByText('2,000–2,300')).toBeInTheDocument()
+    expect(calls.find((c) => c.method === 'POST' && c.url === '/api/energy')!.body).toEqual({ start: TODAY, end: TODAY, redo: true })
+  })
+
   it('says to add a BMR when there is none', async () => {
     stubApi({ [`GET /api/day/${TODAY}`]: day([]) })
     render(<App />)

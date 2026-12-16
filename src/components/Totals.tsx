@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ENERGY_PLACE, ENERGY_SHORT, LABELS, energyPlace, whereIn, goalLabel, goalRangeFor, goalStatus, progress } from '../lib/nutrition.ts'
 import { fmt } from '../lib/format.ts'
 import { api } from '../lib/api.ts'
@@ -115,7 +115,18 @@ export default function Totals({ totals, missing, goals, alcoholCalories = 0, ho
           </div>
         )}
       </div>
-      {ranges && !holiday && <CalorieScale value={cal} ranges={ranges} />}
+      {ranges && !holiday && (
+        <CalorieScale value={cal} ranges={ranges}>
+          {asking.writing
+            ? <span className="cal-regen" role="status">Working out new ranges…</span>
+            : (
+              <button type="button" className="link-btn cal-regen" onClick={asking.regenerate} title="Ask the model for this week's burn again, and redo the ranges from it">
+                Regenerate
+              </button>
+            )}
+          {asking.error && <span className="cal-regen error" role="alert">{asking.error}</span>}
+        </CalorieScale>
+      )}
 
       <div className="macro-grid">
         {MACROS.map((key) => {
@@ -182,15 +193,17 @@ const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1)
  * yet (a BMR set, the plan new or changed): once per day per visit, so a
  * failure doesn't loop, then load the day again.
  */
-function useEnergyRanges(energy: DayView['energy'], date: string | undefined, onWritten: (() => void) | undefined): { writing: boolean; error: string | null; retry: () => void } {
+function useEnergyRanges(energy: DayView['energy'], date: string | undefined, onWritten: (() => void) | undefined): {
+  writing: boolean; error: string | null; retry: () => void; regenerate: () => void
+} {
   const [writing, setWriting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const attempted = useRef<string | null>(null)
-  const write = (): void => {
+  const write = (redo = false): void => {
     if (!date) return
     setWriting(true)
     setError(null)
-    api.writeEnergy(date, date)
+    api.writeEnergy(date, date, redo)
       .then(() => onWritten?.(), (err: Error) => setError(err.message))
       .finally(() => setWriting(false))
   }
@@ -200,7 +213,7 @@ function useEnergyRanges(energy: DayView['energy'], date: string | undefined, on
     write()
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [energy?.missing, date])
-  return { writing, error, retry: write }
+  return { writing, error, retry: () => write(), regenerate: () => write(true) }
 }
 
 /**
@@ -211,7 +224,7 @@ function useEnergyRanges(energy: DayView['energy'], date: string | undefined, on
  * Where two of the model's ranges overlap, the lower one takes the strip's
  * bottom half, so both stay visible.
  */
-function CalorieScale({ value, ranges }: { value: number; ranges: EnergyRanges }) {
+function CalorieScale({ value, ranges, children }: { value: number; ranges: EnergyRanges; children?: ReactNode }) {
   const lo = Math.max(0, Math.min(ranges.fastLoss.min - 200, value - 100))
   const hi = Math.max(ranges.maintenance.max + 200, value + 100)
   const at = (v: number): number => Math.min(100, Math.max(0, ((v - lo) / (hi - lo)) * 100))
@@ -242,6 +255,7 @@ function CalorieScale({ value, ranges }: { value: number; ranges: EnergyRanges }
             <span className={`key ${b}`} aria-hidden="true" />{ENERGY_SHORT[b]} <span className="nums">{n(ranges[b].min)}–{n(ranges[b].max)}</span>
           </span>
         ))}
+        {children}
       </div>
     </div>
   )

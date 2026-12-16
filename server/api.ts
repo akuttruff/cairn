@@ -11,6 +11,7 @@ import { PluginTools } from './plugin-tools.ts'
 import type { ToolRunner } from './plugin-tools.ts'
 import { fingerprint, writeNotes } from './notes.ts'
 import { energyFingerprint, writeRanges } from './energy.ts'
+import { mondayOf } from '../src/lib/nutrition.ts'
 import { LABEL_MAX_BYTES, isImageDataUrl, readLabel } from './label.ts'
 import { generateSchema } from './training-gen.ts'
 import { addOptionalSession, applyProposal, COACH_TIMEOUT_MS, coachReply, undoProposal, warmCoach } from './training-chat.ts'
@@ -316,14 +317,17 @@ export function createApi(options: ApiOptions = {}) {
 
     // Calorie ranges for the weeks of a range that don't have them yet, from
     // the local model, one week's plan at a time (weeks with the same plan
-    // share one answer). Answers with the range, ranges in.
+    // share one answer). With `redo`, every week in the range is asked again,
+    // ranges or not, and the new answer replaces the old one (for any other
+    // week with the same plan too). Answers with the range, ranges in.
     if (p === '/api/energy' && method === 'POST') {
-      const body = await readBody(req) as { start?: unknown; end?: unknown }
+      const body = await readBody(req) as { start?: unknown; end?: unknown; redo?: unknown }
       const start = String(body?.start ?? '')
       const end = String(body?.end ?? '')
       const view = store.getRange(start, end)
       if (!view.energy) return json(res, 400, { error: 'Enter your BMR in Settings first.' })
-      const todo = view.energy.missing.map((week) => store.energyWeek(week)).map((w) => ({ w, fp: energyFingerprint(w) }))
+      const weeks = body?.redo === true ? [...new Set(view.days.map((d) => mondayOf(d.date)))] : view.energy.missing
+      const todo = weeks.map((week) => store.energyWeek(week)).map((w) => ({ w, fp: energyFingerprint(w) }))
         .filter(({ fp }, i, all) => all.findIndex((x) => x.fp === fp) === i)
       for (const { w, fp } of todo) {
         let job = writingEnergy.get(fp)

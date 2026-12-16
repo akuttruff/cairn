@@ -1158,6 +1158,9 @@ button:disabled { opacity: 0.45; cursor: default; }
 .range-energy-key, .cal-band-key { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 11px; color: var(--paper-dim); }
 .range-energy-item, .cal-band-item { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 .range-energy-item .nums, .cal-band-item .nums { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+/* Regenerate, at the end of the Day view's key line: pushed to the right edge, small, quiet. */
+.cal-regen { margin-left: auto; font-size: 12px; color: var(--paper-dim); }
+.cal-regen.error { flex-basis: 100%; margin-left: 0; color: var(--paper); }
 .range-energy-key .key, .cal-band-key .key { display: inline-block; width: 8px; height: 8px; border-radius: 2px; }
 .key.maintenance { background: var(--band-maintenance); }
 .key.slowLoss { background: var(--band-slowLoss); }

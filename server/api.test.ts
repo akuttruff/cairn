@@ -377,6 +377,26 @@ describe('calorie ranges', () => {
     expect(upstream.mock.calls.filter(([u]) => String(u).endsWith('/api/v1/chat'))).toHaveLength(2)
   })
 
+  it('asks again for a week that has ranges, when told to redo them, and keeps the new answer', async () => {
+    model()
+    await call('PUT', '/api/targets', { bmr: 1500 })
+    await call('POST', '/api/energy', { start: MON, end: MON })
+    const chats = () => upstream.mock.calls.filter(([u]) => String(u).endsWith('/api/v1/chat')).length
+    expect(chats()).toBe(2)
+    // Without redo, a week with ranges isn't asked about again.
+    await call('POST', '/api/energy', { start: MON, end: MON })
+    expect(chats()).toBe(2)
+    // With it, the week is asked again (twice, averaged), and the answer replaces the old one.
+    REPLIES[0] = { tdee: 2050, note: 'Lighter.' }
+    REPLIES[1] = { tdee: 2050, note: 'Lighter.' }
+    const res = await call('POST', '/api/energy', { start: MON, end: MON, redo: true })
+    expect(res.status).toBe(200)
+    expect(chats()).toBe(4)
+    expect((res.body.days as { energy: unknown }[])[0]!.energy).toMatchObject({ tdee: 2050, maintenance: { min: 1900, max: 2200 } })
+    REPLIES[0] = { tdee: 2250, note: 'Mostly lifting.' }
+    REPLIES[1] = { tdee: 2350, note: 'Lifting, mostly.' }
+  })
+
   it("says why, when the model can't answer", async () => {
     upstream.mockImplementation(async () => { throw new Error('connect ECONNREFUSED 127.0.0.1:1234') })
     await call('PUT', '/api/targets', { bmr: 1500 })
