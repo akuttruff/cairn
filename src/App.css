@@ -1153,28 +1153,41 @@ button:disabled { opacity: 0.45; cursor: default; }
 .range-chart-plot.ranged .range-line { stroke: var(--paper); opacity: 0.55; stroke-width: 1.5; }
 .range-chart-plot.ranged .range-val { color: var(--paper); }
 .range-energy-note { margin-top: 6px; font-size: 11px; color: var(--paper-dim); line-height: 1.45; display: grid; gap: 3px; }
-/* The ranges' key: three columns, lowest first like the scale, each a swatch and name over its numbers. */
-/* The ranges' key: one line (wrapping only on a narrow phone), lowest first like the scale. */
-.range-energy-key, .cal-band-key { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 11px; color: var(--paper-dim); }
-.range-energy-item, .cal-band-item { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
-.range-energy-item .nums, .cal-band-item .nums { font-family: var(--mono); font-variant-numeric: tabular-nums; }
-/* Regenerate, at the end of the Day view's key line: pushed to the right edge, small, quiet. */
-.cal-regen { margin-left: auto; font-size: 12px; color: var(--paper-dim); }
-.cal-regen.error { flex-basis: 100%; margin-left: 0; color: var(--paper); }
-.range-energy-key .key, .cal-band-key .key { display: inline-block; width: 8px; height: 8px; border-radius: 2px; }
+/* The calorie chart's key: one line (wrapping only on a narrow phone), lowest first like the scale. */
+.range-energy-key { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 11px; color: var(--paper-dim); }
+.range-energy-item { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.range-energy-item .nums { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.range-energy-key .key { display: inline-block; width: 8px; height: 8px; border-radius: 2px; }
 .key.maintenance { background: var(--band-maintenance); }
 .key.slowLoss { background: var(--band-slowLoss); }
 .key.fastLoss { background: var(--band-fastLoss); }
 .range-energy-model { opacity: 0.7; font-family: var(--mono); font-size: 10px; }
-/* Day view: the fill over a strip of the ranges on the same scale, a tick where the day stands. */
-.cal-scale { display: grid; gap: 8px; margin: 12px 0 4px; }
-.cal-bands { position: relative; height: 8px; border-radius: 4px; background: var(--bg); }
-.cal-band { position: absolute; top: 0; bottom: 0; border-radius: 4px; }
-.cal-band.maintenance { background: var(--band-maintenance); }
-.cal-band.slowLoss { background: var(--band-slowLoss); }
-.cal-band.fastLoss { background: var(--band-fastLoss); }
-/* Where two ranges overlap, the lower one takes the bottom half, so both stay visible. */
-.cal-band.overlapped { top: 50%; border-radius: 0 0 4px 4px; }
-/* The day: a white dot ringed in the card's surface, standing out from every range. */
-.cal-marker { position: absolute; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: var(--paper); box-shadow: 0 0 0 3px var(--bg-raised); }
+/* Day view: a lane per range, named in place, a line down through them where the day stands, the edges below. */
+.cal-scale { display: grid; gap: 4px; margin: 14px 0 4px; }
+.cal-lanes { position: relative; padding-top: 18px; }
+.cal-lane { position: relative; height: 20px; }
+.cal-lane-bar { position: absolute; top: 6px; height: 8px; border-radius: 4px; }
+.cal-lane.maintenance .cal-lane-bar { background: var(--band-maintenance); }
+.cal-lane.slowLoss .cal-lane-bar { background: var(--band-slowLoss); }
+.cal-lane.fastLoss .cal-lane-bar { background: var(--band-fastLoss); }
+/* Over the day's line, on the card's own surface, so the line passes behind a name rather than through it. */
+.cal-lane-name {
+  position: absolute; top: 2px; z-index: 1; padding: 0 3px; background: var(--bg-raised);
+  font-size: 12px; line-height: 16px; color: var(--paper-dim); white-space: nowrap;
+}
+/* The day: a white line from its number down through every lane. */
+.cal-today { position: absolute; top: 16px; bottom: 0; width: 2px; margin-left: -1px; background: var(--paper); border-radius: 1px; }
+.cal-today-val {
+  position: absolute; top: 0; transform: translateX(-50%); padding: 0 4px; background: var(--bg-raised);
+  font-family: var(--mono); font-size: 12px; line-height: 16px; color: var(--paper); font-variant-numeric: tabular-nums;
+}
+.cal-axis { position: relative; height: 16px; border-top: 1px solid var(--line); padding-top: 2px; }
+.cal-axis span {
+  position: absolute; top: 3px; transform: translateX(-50%);
+  font-family: var(--mono); font-size: 11px; color: var(--paper-dim); font-variant-numeric: tabular-nums;
+}
+/* Regenerate: a pill under the ranges, like the day's other actions, with any error beside it. */
+.cal-regen { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 8px; }
+.cal-regen .holiday-toggle:disabled { opacity: 0.6; cursor: default; }
+.cal-regen-error { font-size: 12px; color: var(--paper); }
 .nutrient-fields.goal-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }

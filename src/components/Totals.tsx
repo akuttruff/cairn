@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ENERGY_PLACE, ENERGY_SHORT, LABELS, energyPlace, whereIn, goalLabel, goalRangeFor, goalStatus, progress } from '../lib/nutrition.ts'
+import { ENERGY_LABEL, ENERGY_PLACE, ENERGY_SHORT, LABELS, energyPlace, whereIn, goalLabel, goalRangeFor, goalStatus, progress } from '../lib/nutrition.ts'
 import { fmt } from '../lib/format.ts'
 import { api } from '../lib/api.ts'
 import { ENERGY_BANDS } from '../types.ts'
@@ -117,14 +117,18 @@ export default function Totals({ totals, missing, goals, alcoholCalories = 0, ho
       </div>
       {ranges && !holiday && (
         <CalorieScale value={cal} ranges={ranges}>
-          {asking.writing
-            ? <span className="cal-regen" role="status">Working out new ranges…</span>
-            : (
-              <button type="button" className="link-btn cal-regen" onClick={asking.regenerate} title="Ask the model for this week's burn again, and redo the ranges from it">
-                Regenerate
-              </button>
-            )}
-          {asking.error && <span className="cal-regen error" role="alert">{asking.error}</span>}
+          <div className="cal-regen">
+            <button
+              type="button"
+              className="holiday-toggle"
+              disabled={asking.writing}
+              onClick={asking.regenerate}
+              title="Ask the model for this week's burn again, and redo the ranges from it"
+            >
+              {asking.writing ? 'Working out new ranges…' : 'Regenerate ranges'}
+            </button>
+            {asking.error && <span className="cal-regen-error" role="alert">{asking.error}</span>}
+          </div>
         </CalorieScale>
       )}
 
@@ -217,22 +221,24 @@ function useEnergyRanges(energy: DayView['energy'], date: string | undefined, on
 }
 
 /**
- * The day's calories against the week's ranges: one strip of the three
- * ranges in their colors, a dot where the day stands, and a one-line key.
- * The scale is zoomed to the ranges, so they're wide enough to read; a day
- * well short of them (say, the morning) pulls the left end down to show it.
- * Where two of the model's ranges overlap, the lower one takes the strip's
- * bottom half, so both stay visible.
+ * The day's calories against the week's ranges: a lane per range, labeled
+ * in place (maintenance on top, fast fat loss at the bottom), a line down
+ * through them where the day stands, and the ranges' edges on an axis under
+ * them. The scale is zoomed to the ranges so they're wide enough to read; a
+ * day well short of them (say, the morning) pulls the left end down to show
+ * it. A lane's name sits on whichever side of its bar has more room.
  */
 function CalorieScale({ value, ranges, children }: { value: number; ranges: EnergyRanges; children?: ReactNode }) {
   const lo = Math.max(0, Math.min(ranges.fastLoss.min - 200, value - 100))
   const hi = Math.max(ranges.maintenance.max + 200, value + 100)
   const at = (v: number): number => Math.min(100, Math.max(0, ((v - lo) / (hi - lo)) * 100))
   const n = (v: number): string => Math.round(v).toLocaleString()
+  // The edges, low to high: where one range ends the next begins, so four of them (more, for older ranges with gaps).
+  const edges = [...new Set([...ENERGY_BANDS].reverse().flatMap((b) => [ranges[b].min, ranges[b].max]))]
   return (
     <div className="cal-scale">
       <div
-        className="cal-bands"
+        className="cal-lanes"
         role="meter"
         aria-label="Calories"
         aria-valuemin={Math.round(lo)}
@@ -240,23 +246,26 @@ function CalorieScale({ value, ranges, children }: { value: number; ranges: Ener
         aria-valuenow={Math.round(value)}
         aria-valuetext={`${Math.round(value)} kcal, ${ENERGY_PLACE[energyPlace(value, ranges)]}`}
       >
-        {ENERGY_BANDS.map((b, i) => (
-          <span
-            key={b}
-            className={`cal-band ${b}${i > 0 && ranges[b].max > ranges[ENERGY_BANDS[i - 1]!].min ? ' overlapped' : ''}`}
-            style={{ left: `${at(ranges[b].min)}%`, width: `${at(ranges[b].max) - at(ranges[b].min)}%` }}
-          />
-        ))}
-        <span className="cal-marker" style={{ left: `${at(value)}%` }} />
+        {ENERGY_BANDS.map((b) => {
+          const from = at(ranges[b].min)
+          const to = at(ranges[b].max)
+          const right = 100 - to >= from
+          return (
+            <div key={b} className={`cal-lane ${b}`} title={`${ENERGY_LABEL[b]}: ${n(ranges[b].min)}–${n(ranges[b].max)} kcal`}>
+              <span className="cal-lane-bar" style={{ left: `${from}%`, width: `${to - from}%` }} />
+              <span className="cal-lane-name" style={right ? { left: `calc(${to}% + 3px)` } : { right: `calc(${100 - from}% + 3px)` }}>
+                {ENERGY_SHORT[b]}
+              </span>
+            </div>
+          )
+        })}
+        <span className="cal-today" style={{ left: `${at(value)}%` }} aria-hidden="true" />
+        <span className="cal-today-val" style={{ left: `${at(value)}%` }} aria-hidden="true">{n(value)}</span>
       </div>
-      <div className="cal-band-key">
-        {[...ENERGY_BANDS].reverse().map((b) => (
-          <span key={b} className="cal-band-item">
-            <span className={`key ${b}`} aria-hidden="true" />{ENERGY_SHORT[b]} <span className="nums">{n(ranges[b].min)}–{n(ranges[b].max)}</span>
-          </span>
-        ))}
-        {children}
+      <div className="cal-axis" aria-hidden="true">
+        {edges.map((e) => <span key={e} style={{ left: `${at(e)}%` }}>{n(e)}</span>)}
       </div>
+      {children}
     </div>
   )
 }

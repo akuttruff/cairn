@@ -1209,8 +1209,9 @@ describe('App', () => {
     stubApi({ [`GET /api/day/${TODAY}`]: day([], { totals: { calories: 2350, protein: 150, fat: 70, carbs: 200, fiber: 30 }, energy: { ranges, missing: false } }) })
     render(<App />)
     expect(await screen.findByText('In the maintenance range')).toBeInTheDocument()
-    const slow = screen.getByText('1,800–2,000').closest('.cal-band-item')!
-    expect(slow).toHaveTextContent('Slow loss 1,800–2,000')
+    // A lane per range, named in place, its numbers on hover; the edges on the axis below.
+    expect(screen.getByTitle('Slow fat loss: 1,800–2,000 kcal')).toHaveTextContent('Slow loss')
+    expect([...document.querySelectorAll('.cal-axis span')].map((e) => e.textContent)).toEqual(['1,500', '1,700', '1,800', '2,000', '2,200', '2,400'])
     const meter = screen.getByRole('meter', { name: 'Calories' })
     expect(meter).toHaveAttribute('aria-valuetext', '2350 kcal, maintenance range')
     // The scale is zoomed to the ranges: 200 below fast loss's bottom to 200 past maintenance's top.
@@ -1229,7 +1230,7 @@ describe('App', () => {
       'POST /api/energy': () => { written = true; return range() },
     })
     render(<App />)
-    expect((await screen.findByText('1,500–1,700')).closest('.cal-band-item')).toHaveTextContent('Fast loss')
+    expect(await screen.findByTitle('Fast fat loss: 1,500–1,700 kcal')).toHaveTextContent('Fast loss')
     expect(calls.find((c) => c.method === 'POST' && c.url === '/api/energy')!.body).toEqual({ start: TODAY, end: TODAY })
   })
 
@@ -1245,11 +1246,11 @@ describe('App', () => {
       'POST /api/energy': () => { redone = true; return range() },
     })
     render(<App />)
-    await screen.findByText('2,200–2,400')
+    await screen.findByTitle('Maintenance: 2,200–2,400 kcal')
     // Nothing is asked for while the week has ranges.
     expect(calls.some((c) => c.url === '/api/energy')).toBe(false)
-    await user.click(screen.getByRole('button', { name: 'Regenerate' }))
-    expect(await screen.findByText('2,000–2,300')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Regenerate ranges' }))
+    expect(await screen.findByTitle('Maintenance: 2,000–2,300 kcal')).toBeInTheDocument()
     expect(calls.find((c) => c.method === 'POST' && c.url === '/api/energy')!.body).toEqual({ start: TODAY, end: TODAY, redo: true })
   })
 
