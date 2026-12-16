@@ -7,6 +7,8 @@ import { adjustRest, getRest, REST_STEP_S, stopRest, subscribeRest } from '../li
 const OVER_SHOW_MS = 6000
 /** Only chime if the end came while the app was open, not on coming back to it long after. */
 const CHIME_WITHIN_MS = 3000
+/** The last seconds that each get a pip. */
+const PIPS = 3
 
 function clock(s: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
@@ -50,6 +52,19 @@ export default function RestTimer() {
   }, [rest])
 
   const over = rest !== null && now >= rest.endsAt
+  // Capped at the whole rest: `now` can be up to a tick old when a rest has just started.
+  const left = rest === null ? 0 : Math.min(rest.total, Math.max(0, Math.ceil((rest.endsAt - now) / 1000)))
+
+  // A pip for each of the last three seconds, so the end doesn't take you by surprise mid-podcast.
+  const pipped = useRef<string | null>(null)
+  useEffect(() => {
+    if (!rest || over || left < 1 || left > PIPS) return
+    const which = `${rest.endsAt}:${left}`
+    if (pipped.current === which) return
+    pipped.current = which
+    chime('tick')
+  }, [rest, over, left])
+
   useEffect(() => {
     if (!rest || !over) return
     const late = now - rest.endsAt
@@ -66,8 +81,6 @@ export default function RestTimer() {
   useWakeLock(rest !== null && !over)
 
   if (!rest) return null
-  // `now` can be up to a tick old when a rest has just started: never show more than the whole rest.
-  const left = Math.min(rest.total, Math.max(0, Math.ceil((rest.endsAt - now) / 1000)))
   const share = Math.min(1, left / rest.total)
   return (
     <section className={`rest-bar${over ? ' over' : ''}`} aria-label="Rest timer">
@@ -81,15 +94,15 @@ export default function RestTimer() {
       {!over && (
         <>
           <button type="button" className="rest-btn" aria-label={`${REST_STEP_S} seconds less`} onClick={() => adjustRest(-REST_STEP_S)}>
-            <Minus size={14} aria-hidden="true" />{REST_STEP_S}
+            <Minus size={20} aria-hidden="true" />{REST_STEP_S}
           </button>
           <button type="button" className="rest-btn" aria-label={`${REST_STEP_S} seconds more`} onClick={() => adjustRest(REST_STEP_S)}>
-            <Plus size={14} aria-hidden="true" />{REST_STEP_S}
+            <Plus size={20} aria-hidden="true" />{REST_STEP_S}
           </button>
         </>
       )}
       <button type="button" className="rest-btn rest-skip" aria-label={over ? 'Dismiss' : 'Skip rest'} onClick={stopRest}>
-        {over ? <X size={16} aria-hidden="true" /> : 'Skip'}
+        {over ? <X size={24} aria-hidden="true" /> : 'Skip'}
       </button>
     </section>
   )
