@@ -341,7 +341,12 @@ function CalorieRanges({ view, onWritten }: { view: RangeView; onWritten?: () =>
         </div>
       )}
       {shown && view.energy.band && <div>Averaging {n(view.averages.calories)} kcal: {inPlace(view.energy.band)}.</div>}
-      {shown?.note && <div className="range-energy-why">{shown.note} <span className="range-energy-model">{shown.model}</span></div>}
+      {shown && (shown.note || shown.tdee) && (
+        <div className="range-energy-why">
+          {shown.tdee ? <>Estimated burn: about {n(shown.tdee)} kcal a day. </> : null}{shown.note}{' '}
+          <span className="range-energy-model">{shown.model}</span>
+        </div>
+      )}
       {writing && <div><span className="spinner" aria-hidden="true" /> Working out calorie ranges for {missing === 1 ? 'this plan' : `${missing} weeks' plans`}…</div>}
       {!writing && error && (
         <div>

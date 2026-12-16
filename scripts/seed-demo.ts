@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { Store } from '../server/store.ts'
 import { fingerprint } from '../server/notes.ts'
-import { energyFingerprint } from '../server/energy.ts'
+import { energyFingerprint, rangesFrom } from '../server/energy.ts'
 import { checkEdits, previewEdits } from '../server/training-chat.ts'
 import { addDays, localDate, mondayOf } from '../src/lib/nutrition.ts'
 import { DEFAULT_WORKOUT_KINDS } from '../src/types.ts'
@@ -188,7 +188,7 @@ note(`${today.slice(0, 7)}-01`, addDays(`${today.slice(0, 7)}-01`, 30), 'Fourtee
 // (the weeks still ahead too: the month view asks for every week it shows).
 for (let week = mondayOf(`${today.slice(0, 7)}-01`); week <= addDays(`${today.slice(0, 7)}-01`, 30); week = addDays(week, 7)) {
   store.saveEnergy(energyFingerprint(store.energyWeek(week)), {
-    maintenance: { min: 2000, max: 2300 }, slowLoss: { min: 1700, max: 2000 }, fastLoss: { min: 1450, max: 1700 },
+    ...rangesFrom(2150, 1450), tdee: 2150,
     note: 'Three lifting days and two WODs carry most of the burn; the yoga and pilates add little. Eat toward the top of a range on the heavy days.',
     model: 'qwen/qwen3.8-27b', at: Date.now(),
   })

@@ -344,14 +344,16 @@ describe('reading a label', () => {
 
 describe('calorie ranges', () => {
   const MON = '2026-09-21'
-  const REPLY = { maintenance: [2000, 2400], slowLoss: [1750, 2000], fastLoss: [1500, 1750], note: 'Mostly lifting.' }
+  // Two asks per week, averaged: 2250 and 2350 make a burn of 2300.
+  const REPLIES = [{ tdee: 2250, note: 'Mostly lifting.' }, { tdee: 2350, note: 'Lifting, mostly.' }]
+  let asked = 0
   const model = () => {
     upstream.mockImplementation(async (url: string) => {
       if (url.endsWith('/api/v1/models')) return new Response(JSON.stringify({ models: [{ type: 'llm', key: 'coach', loaded_instances: [{ id: 'coach' }] }] }))
       const enc = new TextEncoder()
       return new Response(new ReadableStream({
         start(c) {
-          c.enqueue(enc.encode(`data: ${JSON.stringify({ type: 'message.delta', content: JSON.stringify(REPLY) })}\n\n`))
+          c.enqueue(enc.encode(`data: ${JSON.stringify({ type: 'message.delta', content: JSON.stringify(REPLIES[asked++ % 2]) })}\n\n`))
           c.close()
         },
       }), { status: 200, headers: { 'content-type': 'text/event-stream' } })
@@ -368,11 +370,11 @@ describe('calorie ranges', () => {
     const res = await call('POST', '/api/energy', { start: MON, end: '2026-10-04' })
     expect(res.status).toBe(200)
     const days = res.body.days as { energy: { maintenance: unknown; model: string } | null }[]
-    expect(days[0]!.energy).toMatchObject({ maintenance: { min: 2000, max: 2400 }, model: 'coach' })
-    expect(days[13]!.energy).toMatchObject({ maintenance: { min: 2000, max: 2400 } })
+    expect(days[0]!.energy).toMatchObject({ tdee: 2300, maintenance: { min: 2150, max: 2450 }, slowLoss: { min: 1800, max: 2150 }, model: 'coach' })
+    expect(days[13]!.energy).toMatchObject({ maintenance: { min: 2150, max: 2450 } })
     expect(res.body.energy).toEqual({ missing: [], band: null })
-    // Both weeks have the default plan: one question covers them.
-    expect(upstream.mock.calls.filter(([u]) => String(u).endsWith('/api/v1/chat'))).toHaveLength(1)
+    // Both weeks have the default plan: one question (asked twice) covers them.
+    expect(upstream.mock.calls.filter(([u]) => String(u).endsWith('/api/v1/chat'))).toHaveLength(2)
   })
 
   it("says why, when the model can't answer", async () => {

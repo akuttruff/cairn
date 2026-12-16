@@ -228,6 +228,8 @@ export interface EnergyRanges {
   maintenance: MacroRange
   slowLoss: MacroRange
   fastLoss: MacroRange
+  /** The model's estimate of the average daily burn the ranges are made from; absent on ranges saved before it was kept. */
+  tdee?: number
   /** One or two sentences from the model on why, or what to watch. */
   note: string
   model: string

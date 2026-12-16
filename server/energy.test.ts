@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { energyFingerprint, energyInput, parseRanges } from './energy.ts'
+import { energyFingerprint, energyInput, parseBurn, rangesFrom } from './energy.ts'
 import type { EnergyWeek } from './energy.ts'
 import { DEFAULT_WORKOUT_KINDS } from '../src/types.ts'
 
@@ -49,29 +49,31 @@ describe('energyFingerprint', () => {
   })
 })
 
-describe('parseRanges', () => {
-  const GOOD = { maintenance: [2000, 2300], slowLoss: [1750, 2000], fastLoss: [1500, 1750], note: '**Mostly** lifting.' }
-
-  it('reads the three ranges and the note, even with prose around the JSON', () => {
-    expect(parseRanges(`Here you go:\n${JSON.stringify(GOOD)}`)).toEqual({
-      maintenance: { min: 2000, max: 2300 }, slowLoss: { min: 1750, max: 2000 }, fastLoss: { min: 1500, max: 1750 }, note: 'Mostly lifting.',
+describe('rangesFrom', () => {
+  it('makes three ranges that meet end to end from the burn', () => {
+    expect(rangesFrom(2300, 1500)).toEqual({
+      maintenance: { min: 2150, max: 2450 }, slowLoss: { min: 1800, max: 2150 }, fastLoss: { min: 1550, max: 1800 },
     })
-    // A pair given high-to-low, or as text with a comma, still reads.
-    expect(parseRanges(JSON.stringify({ ...GOOD, maintenance: ['2,300', 2000] }))?.maintenance).toEqual({ min: 2000, max: 2300 })
+    // The burn is rounded to 50 first, so the edges are round numbers.
+    expect(rangesFrom(2276, 1500).maintenance).toEqual({ min: 2150, max: 2450 })
   })
 
-  it('closes a gap or an overlap between ranges at its middle, so the three meet end to end', () => {
-    // A gap of 200 between slow loss and maintenance; fast and slow loss overlapping by 100.
-    const r = parseRanges(JSON.stringify({ maintenance: [2200, 2500], slowLoss: [1700, 2000], fastLoss: [1500, 1800], note: '' }))
-    expect(r).toMatchObject({
-      fastLoss: { min: 1500, max: 1750 }, slowLoss: { min: 1750, max: 2100 }, maintenance: { min: 2100, max: 2500 },
-    })
+  it('keeps fast fat loss at or above the BMR, and at least 100 wide when the burn is close to it', () => {
+    expect(rangesFrom(2600, 1900).fastLoss).toEqual({ min: 1900, max: 2100 })
+    expect(rangesFrom(2000, 1450).fastLoss).toEqual({ min: 1400, max: 1500 })
+  })
+})
+
+describe('parseBurn', () => {
+  it('reads the burn and the note, even with prose around the JSON', () => {
+    expect(parseBurn('Here you go:\n{"tdee": 2300, "note": "**Mostly** lifting."}', 1500)).toEqual({ tdee: 2300, note: 'Mostly lifting.' })
+    expect(parseBurn('{"tdee": "2,280"}', 1500)).toEqual({ tdee: 2280, note: '' })
   })
 
-  it("refuses ranges that don't hold together", () => {
-    expect(parseRanges('no idea')).toBeNull()
-    expect(parseRanges(JSON.stringify({ ...GOOD, fastLoss: undefined }))).toBeNull()
-    expect(parseRanges(JSON.stringify({ ...GOOD, slowLoss: [2300, 2500] }))).toBeNull()
-    expect(parseRanges(JSON.stringify({ ...GOOD, fastLoss: [300, 500] }))).toBeNull()
+  it("refuses a burn that doesn't make sense for the BMR", () => {
+    expect(parseBurn('no idea', 1500)).toBeNull()
+    expect(parseBurn('{"tdee": 1500}', 1500)).toBeNull() // no more than the BMR itself
+    expect(parseBurn('{"tdee": 4500}', 1500)).toBeNull() // three times it
+    expect(parseBurn('{"maintenance": [2200, 2400]}', 1500)).toBeNull()
   })
 })

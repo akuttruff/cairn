@@ -1,14 +1,16 @@
 import { createHash } from 'node:crypto'
 import { chatText, chooseModel, extractJson } from './research.ts'
 import { plainNote } from '../src/lib/nutrition.ts'
-import type { EnergyRanges, MacroRange, Settings, WorkoutKindDef, WorkoutPlan } from '../src/types.ts'
+import type { EnergyBand, EnergyRanges, Settings, WorkoutKindDef, WorkoutPlan } from '../src/types.ts'
 
 /**
- * Daily calorie ranges for a week of training, from the local model: given
- * the BMR and the week's plan (each day's sessions, from the training schema
- * when it covers the week, else the sessions per activity), how much to eat
- * to maintain, to lose fat slowly and to lose it fast. The coach's model
- * writes them, as it would answer the question in the chat.
+ * Daily calorie ranges for a week of training. The local model makes the one
+ * call that needs judgment: from the BMR and the week's plan (each day's
+ * sessions, from the training schema when it covers the week, else the
+ * sessions per activity), the average daily burn (TDEE). The ranges follow
+ * from that by fixed deficits (rangesFrom), so they always meet end to end
+ * and never drift on their own. The burn is asked for twice and averaged, as
+ * one answer can run a couple of hundred kcal high or low.
  *
  * What they're written from is fingerprinted (energyFingerprint), so a week
  * with the same plan and BMR as one already done reuses its ranges, and a
@@ -20,22 +22,33 @@ export const ENERGY_TIMEOUT_MS = 5 * 60_000
 /** Room for the thinking as well as the short answer. */
 export const ENERGY_MAX_TOKENS = 8000
 /** Part of the fingerprint: changing the prompt in a way that should redo every week means bumping this. */
-const PROMPT_VERSION = 3
+const PROMPT_VERSION = 4
 
 export const ENERGY_PROMPT = [
   'You are a sports nutrition coach. From someone\'s basal metabolic rate (BMR) and one week of their training plan,',
-  'estimate their total daily energy expenditure, averaged over the week, and give three daily calorie ranges for that week:',
-  'maintenance (eat this to hold weight), slowLoss (sustainable fat loss, about 0.5 to 1 lb a week, kind to training and recovery)',
-  'and fastLoss (aggressive fat loss, about 1 to 1.5 lb a week; still never under what is safe for someone training like this).',
+  'estimate their total daily energy expenditure (TDEE): the kcal they burn per day, averaged over the whole week, rest days included.',
   'Judge each session by what it actually is: an easy yoga flow burns far less than heavy lifting or a hard conditioning workout,',
   'and a deload week less than a full one. Sessions marked optional may not happen: count them for half.',
-  'Ranges are whole kcal per day, each 100 to 300 wide, fastLoss below slowLoss below maintenance.',
-  'Together they must cover one unbroken span, meeting end to end with no gap and no overlap:',
-  'fastLoss\'s max is exactly slowLoss\'s min, and slowLoss\'s max is exactly maintenance\'s min.',
-  'Reply with JSON only, no other text: {"maintenance":[min,max],"slowLoss":[min,max],"fastLoss":[min,max],"note":"at most two',
-  'short sentences, under 45 words in all, addressed as you, on what drives these numbers or what to watch for"}.',
-  'In the note, name the ranges as maintenance, slow fat loss and fast fat loss, never by their JSON keys.',
+  'Be realistic rather than generous: someone training four to six times a week usually burns 1.4 to 1.7 times their BMR.',
+  'Reply with JSON only, no other text: {"tdee":kcal per day as a whole number,"note":"at most two short sentences,',
+  'under 45 words in all, addressed as you, on what drives this estimate or what to watch for"}.',
 ].join(' ')
+
+/**
+ * The three ranges from a daily burn, meeting end to end: maintenance within
+ * 150 of it; slow fat loss 150 to 500 under it (roughly 0.3 to 1 lb a week);
+ * fast fat loss 500 to 750 under it (1 to 1.5 lb a week), but never below the
+ * BMR -- unless the burn is so close to the BMR that the range would vanish,
+ * when it keeps 100 kcal.
+ */
+export function rangesFrom(tdee: number, bmr: number): Pick<EnergyRanges, EnergyBand> {
+  const t = Math.round(tdee / 50) * 50
+  return {
+    maintenance: { min: t - 150, max: t + 150 },
+    slowLoss: { min: t - 500, max: t - 150 },
+    fastLoss: { min: Math.min(Math.max(Math.round(bmr), t - 750), t - 600), max: t - 500 },
+  }
+}
 
 /** A week's plan as the energy ranges are written from it: the schema's days, or failing that, sessions per activity. */
 export interface EnergyWeek {
@@ -109,46 +122,33 @@ export function wholeSentences(text: string, max: number): string {
   return `${head.slice(0, head.lastIndexOf(' '))}…`
 }
 
-/** A [min, max] pair the model gave, as a range: whole numbers, in order, within reason. */
-function toRange(raw: unknown): MacroRange | null {
-  if (!Array.isArray(raw) || raw.length !== 2) return null
-  const [a, b] = raw.map((v) => (typeof v === 'number' ? v : Number.parseFloat(String(v).replace(/,/g, ''))))
-  if (!Number.isFinite(a) || !Number.isFinite(b)) return null
-  const min = Math.round(Math.min(a!, b!))
-  const max = Math.round(Math.max(a!, b!))
-  return min >= 800 && max <= 6000 ? { min, max } : null
-}
-
-/** The model's answer, checked: three sane ranges, lowest to highest. Null if it doesn't hold together. */
-export function parseRanges(text: string): Omit<EnergyRanges, 'model' | 'at'> | null {
+/** The model's answer, checked: a burn that makes sense for the BMR (1.1 to 2.5 times it), and the note. Null if not. */
+export function parseBurn(text: string, bmr: number): { tdee: number; note: string } | null {
   const json = extractJson(text) as Record<string, unknown> | null
   if (!json || typeof json !== 'object') return null
-  const maintenance = toRange(json.maintenance)
-  const slowLoss = toRange(json.slowLoss)
-  const fastLoss = toRange(json.fastLoss)
-  if (!maintenance || !slowLoss || !fastLoss) return null
-  // Each range lower than the one above it.
-  if (!(fastLoss.min <= slowLoss.min && slowLoss.min <= maintenance.min && fastLoss.max <= slowLoss.max && slowLoss.max <= maintenance.max)) return null
-  // The three meet end to end, so every figure lands in exactly one. A model that leaves a gap or an
-  // overlap anyway has it closed at the middle of the two edges.
-  const low = Math.round((fastLoss.max + slowLoss.min) / 2)
-  const high = Math.round((slowLoss.max + maintenance.min) / 2)
-  if (!(fastLoss.min < low && low < high && high < maintenance.max)) return null
-  fastLoss.max = low
-  slowLoss.min = low
-  slowLoss.max = high
-  maintenance.min = high
+  const raw = json.tdee
+  const tdee = typeof raw === 'number' ? raw : Number.parseFloat(String(raw ?? '').replace(/,/g, ''))
+  if (!Number.isFinite(tdee) || tdee < bmr * 1.1 || tdee > bmr * 2.5) return null
   const note = typeof json.note === 'string' ? wholeSentences(plainNote(json.note.replace(/\*\*(.+?)\*\*/g, '$1').trim()), NOTE_MAX) : ''
-  return { maintenance, slowLoss, fastLoss, note }
+  return { tdee: Math.round(tdee), note }
 }
 
-/** Ask the coach's model (else the research one) for a week's ranges. */
+/** How many times the burn is asked for; the answers are averaged. */
+export const ENERGY_ASKS = 2
+
+/** Ask the coach's model (else the research one) for a week's burn, and make the ranges from it. */
 export async function writeRanges(w: EnergyWeek, settings: Settings, fetchImpl: typeof fetch, abort?: AbortSignal): Promise<EnergyRanges> {
   const signal = AbortSignal.any([AbortSignal.timeout(ENERGY_TIMEOUT_MS), ...(abort ? [abort] : [])])
   const { model, reasoning } = await chooseModel(settings, fetchImpl, signal, settings.planChatModel)
   const body: Record<string, unknown> = { model, system_prompt: ENERGY_PROMPT, input: energyInput(w), max_output_tokens: ENERGY_MAX_TOKENS }
   if (reasoning) body.reasoning = reasoning
-  const ranges = parseRanges(await chatText(settings, body, fetchImpl, signal))
-  if (!ranges) throw new Error('The model\'s calorie ranges didn\'t hold together. Try again.')
-  return { ...ranges, model, at: Date.now() }
+  const asks = await Promise.allSettled(Array.from({ length: ENERGY_ASKS }, () => chatText(settings, body, fetchImpl, signal)))
+  const answers = asks.flatMap((a) => (a.status === 'fulfilled' ? [parseBurn(a.value, w.bmr)] : [])).filter((a) => a !== null)
+  if (!answers.length) {
+    const failed = asks.find((a) => a.status === 'rejected')
+    if (failed) throw (failed as PromiseRejectedResult).reason
+    throw new Error('The model\'s estimate of your daily burn didn\'t make sense. Try again.')
+  }
+  const tdee = Math.round(answers.reduce((sum, a) => sum + a.tdee, 0) / answers.length)
+  return { ...rangesFrom(tdee, w.bmr), tdee, note: answers[0]!.note, model, at: Date.now() }
 }
