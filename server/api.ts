@@ -10,6 +10,7 @@ import { ModelMemory, TooBigError } from './lm-memory.ts'
 import { PluginTools } from './plugin-tools.ts'
 import type { ToolRunner } from './plugin-tools.ts'
 import { fingerprint, writeNotes } from './notes.ts'
+import { energyFingerprint, writeRanges } from './energy.ts'
 import { LABEL_MAX_BYTES, isImageDataUrl, readLabel } from './label.ts'
 import { generateSchema } from './training-gen.ts'
 import { addOptionalSession, applyProposal, COACH_TIMEOUT_MS, coachReply, undoProposal, warmCoach } from './training-chat.ts'
@@ -96,6 +97,8 @@ export function createApi(options: ApiOptions = {}) {
   const fetchImpl = options.fetchImpl ?? fetch
   /** Ranges whose notes are being written right now, so a double tap does not write twice. */
   const writing = new Set<string>()
+  /** Calorie ranges being written right now, by fingerprint, so two views asking at once don't ask the model twice. */
+  const writingEnergy = new Set<string>()
   /** A label is being read: one picture at a time, since each occupies the vision model. */
   let readingLabel = false
   /** The next training schema being written: minutes on a big model, so the page polls rather than waits. */
@@ -132,7 +135,7 @@ export function createApi(options: ApiOptions = {}) {
   const health = new HealthCheck({
     app: 'cairn',
     dataFile: path.join(path.resolve(options.dir ?? '.data'), 'macros.sqlite'),
-    busy: () => ({ notes: writing.size, research: research.running, training: generating.status === 'running' ? 1 : 0, coach: coaching ? 1 : 0 }),
+    busy: () => ({ notes: writing.size, energy: writingEnergy.size, research: research.running, training: generating.status === 'running' ? 1 : 0, coach: coaching ? 1 : 0 }),
     deps: { model: () => listLlms(store.getSettings(), fetchImpl) },
   })
 
@@ -309,6 +312,34 @@ export function createApi(options: ApiOptions = {}) {
         store.clearWeekPlan(weekStart)
         return json(res, 200, { weekStart, ...store.planForWeek(weekStart) })
       }
+    }
+
+    // Calorie ranges for the weeks of a range that don't have them yet, from
+    // the local model, one week's plan at a time (weeks with the same plan
+    // share one answer). Answers with the range, ranges in.
+    if (p === '/api/energy' && method === 'POST') {
+      const body = await readBody(req) as { start?: unknown; end?: unknown }
+      const start = String(body?.start ?? '')
+      const end = String(body?.end ?? '')
+      const view = store.getRange(start, end)
+      if (!view.energy) return json(res, 400, { error: 'Enter your BMR in Settings first.' })
+      const todo = view.energy.missing.map((week) => store.energyWeek(week)).map((w) => ({ w, fp: energyFingerprint(w) }))
+        .filter(({ fp }, i, all) => all.findIndex((x) => x.fp === fp) === i)
+      if (todo.length && todo.every(({ fp }) => writingEnergy.has(fp))) return json(res, 409, { error: 'Already working these ranges out.' })
+      const gone = clientGone(res)
+      for (const { w, fp } of todo) {
+        if (writingEnergy.has(fp) || store.getEnergy(fp)) continue
+        writingEnergy.add(fp)
+        try {
+          store.saveEnergy(fp, await writeRanges(w, store.getSettings(), fetchImpl, gone))
+        } catch (err) {
+          // The model's own reason (unreachable, a bad token, an answer that didn't hold together), for the chart to show.
+          return json(res, 502, { error: (err as Error).message })
+        } finally {
+          writingEnergy.delete(fp)
+        }
+      }
+      return json(res, 200, store.getRange(start, end))
     }
 
     // Notes on a week or month, from the local model. GET says what has been

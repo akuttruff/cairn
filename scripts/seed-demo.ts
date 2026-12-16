@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { Store } from '../server/store.ts'
 import { fingerprint } from '../server/notes.ts'
+import { energyFingerprint } from '../server/energy.ts'
 import { checkEdits, previewEdits } from '../server/training-chat.ts'
 import { addDays, localDate, mondayOf } from '../src/lib/nutrition.ts'
 import { DEFAULT_WORKOUT_KINDS } from '../src/types.ts'
@@ -126,7 +127,7 @@ store.setSettings({
 })
 store.training.save(PLAN)
 for (const [lift, pr] of [['squat', 155], ['press', 70], ['deadlift', 205], ['clean', 95]] as const) store.training.setPr(lift, { pr, date: addDays(start, -10) })
-store.setGoals({ workoutPlan: { weightlifting: 3, wod: 3, run: 1, cycling: 2, yoga: 1, pilates: 1 } })
+store.setGoals({ bmr: 1450, workoutPlan: { weightlifting: 3, wod: 3, run: 1, cycling: 2, yoga: 1, pilates: 1 } })
 
 // Every planned set done on the days so far (a few skipped, as they are), and today's session started.
 for (let d = start; d <= today; d = addDays(d, 1)) {
@@ -183,4 +184,13 @@ const note = (start: string, end: string, text: string): void => store.saveNotes
 note(addDays(monday, -7), addDays(monday, -1), 'A steady week: protein landed within a few grams of the goal every day, and fiber cleared it on all seven. Calories ran under the ceiling on the rest days and right at it on the two lifting days, which is the shape you want.\n\nWater was the weak spot, with three days under 80 oz. The dog walks and the two yoga sessions kept the rest days from being sedentary.')
 note(monday, addDays(monday, 6), 'One day in, and it is a good one: under the calorie cap, protein three grams short, fat and fiber met. Keep the second bottle of water earlier in the afternoon.')
 note(`${today.slice(0, 7)}-01`, addDays(`${today.slice(0, 7)}-01`, 30), 'Fourteen days logged this month. The pattern is clear and worth keeping: protein on target, fiber comfortably over, calories under on rest days. The lifting days are the only ones that press the calorie ceiling, and they should.')
+// Calorie ranges the coach's model would work out for each week of the month from the plan, saved the same way
+// (the weeks still ahead too: the month view asks for every week it shows).
+for (let week = mondayOf(`${today.slice(0, 7)}-01`); week <= addDays(`${today.slice(0, 7)}-01`, 30); week = addDays(week, 7)) {
+  store.saveEnergy(energyFingerprint(store.energyWeek(week)), {
+    maintenance: { min: 2100, max: 2300 }, slowLoss: { min: 1750, max: 1950 }, fastLoss: { min: 1500, max: 1650 },
+    note: 'Three lifting days and two WODs carry most of the burn; the yoga and pilates add little. Eat toward the top of a range on the heavy days.',
+    model: 'qwen/qwen3.8-27b', at: Date.now(),
+  })
+}
 console.log(`seeded ${dir} for ${day(6)} to ${today}`)

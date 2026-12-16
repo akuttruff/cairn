@@ -53,6 +53,7 @@ function makeRangeView(
     meditation: { total: 0, average: 0, days: 0, met: 0, of: 0, streak: 0 },
     dog: { walks: 0, miles: 0, days: 0, met: 0, of: 0, streak: 0 },
     body: BODY_METRICS_NULL as any,
+    energy: null,
     days: Array.from({ length: daysCount }, (_, i) => ({
       date: addDays(start, i),
       entryCount: 0,
@@ -64,6 +65,7 @@ function makeRangeView(
       meditationMinutes: 0,
       dogWalks: 0,
       dogMiles: 0,
+      energy: null,
       goals: { calories: RANGE(2000), protein: RANGE(150), fat: RANGE(65), fiber: 30, water: 96, alcoholWeekly: 7, meditationMinutes: 10, dogWalks: 2, walkMiles: 1 },
       totals: ZERO,
       missing: ZERO,
@@ -278,5 +280,36 @@ describe('RangeSummary Monday-first alignment', () => {
     
     // Monday-first order, not Sunday-first ['S','M','T','W','T','F','S']
     expect(headerText).toEqual(['M', 'T', 'W', 'T', 'F', 'S', 'S'])
+  })
+})
+
+describe('RangeSummary calorie ranges', () => {
+  const energy = {
+    maintenance: { min: 2200, max: 2400 }, slowLoss: { min: 1800, max: 2000 }, fastLoss: { min: 1500, max: 1700 },
+    note: 'Five sessions, mostly lifting.', model: 'coach-27b', at: 1,
+  }
+
+  it('draws the three ranges on the calorie chart, with where the average lands and the note', () => {
+    const base = makeRangeView(mondayOf(addDays(TODAY, -7)), 7)
+    const view: RangeView = {
+      ...base,
+      averages: { ...ZERO, calories: 1900 },
+      days: base.days.map((d) => ({ ...d, energy })),
+      energy: { missing: [], band: 'slowLoss' },
+    }
+    const { container } = render(<RangeSummary view={view} onSelectDay={onSelectDay} />)
+    expect(container.querySelectorAll('.calories rect.range-energy.slowLoss')).toHaveLength(7)
+    expect(container.querySelectorAll('.protein .range-energy')).toHaveLength(0)
+    expect(screen.getByText(/Maintenance 2,200–2,400/)).toBeInTheDocument()
+    expect(screen.getByText(/Slow fat loss 1,800–2,000/)).toBeInTheDocument()
+    expect(screen.getByText(/Fast fat loss 1,500–1,700/)).toBeInTheDocument()
+    expect(screen.getByText('Averaging 1,900 kcal: in the slow fat-loss range.')).toBeInTheDocument()
+    expect(screen.getByText(/Five sessions, mostly lifting/)).toBeInTheDocument()
+  })
+
+  it('shows nothing of it without a BMR', () => {
+    const { container } = render(<RangeSummary view={makeRangeView(mondayOf(TODAY), 7)} onSelectDay={onSelectDay} />)
+    expect(container.querySelector('.range-energy')).toBeNull()
+    expect(screen.queryByText(/Maintenance/)).toBeNull()
   })
 })

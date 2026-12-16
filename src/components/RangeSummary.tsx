@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { ALCOHOL_KINDS, DEFAULT_CHARTS, GOAL_NUTRIENTS } from '../types.ts'
 import { LABELS, UNITS, dogWalksMet, goalDirection, goalMet, goalRangeFor, hasGoal, localDate, meditationMet, progress, waterMet } from '../lib/nutrition.ts'
@@ -7,7 +7,9 @@ import { fmt, milesLabel } from '../lib/format.ts'
 import { kindView } from '../lib/workoutIcons.ts'
 import { SIT_MINUTES } from './MeditationTracker.tsx'
 import { BodyRangeCard } from './BodyCard.tsx'
-import type { ChartKey, DaySummary, MacroRange, NutrientKey, RangeView, ResolvedGoals } from '../types.ts'
+import { api } from '../lib/api.ts'
+import { ENERGY_BANDS } from '../types.ts'
+import type { ChartKey, DaySummary, EnergyBand, EnergyRanges, MacroRange, NutrientKey, RangeView, ResolvedGoals } from '../types.ts'
 
 interface RangeSummaryProps {
   view: RangeView
@@ -17,6 +19,8 @@ interface RangeSummaryProps {
   part?: 'nutrition' | 'train'
   /** At the foot of Train's workouts card: this week's goals, to adjust. */
   workoutGoals?: ReactNode
+  /** The calorie ranges for a week came in from the model: fetch the range again to draw them. */
+  onRangesWritten?: () => void
 }
 
 /** One daily chart: a nutrient, or water, read off each day the same way. */
@@ -37,9 +41,13 @@ interface Series {
   food: boolean
   /** The range's average, for the chart's header. */
   average: (view: RangeView) => number
+  /** Calories only: the day's calorie ranges, drawn as bands behind the bars (null with none). */
+  energy?: (d: DaySummary) => EnergyRanges | null
 }
 
 const nutrientSeries = (key: NutrientKey, goals?: ResolvedGoals): Series => ({
+  // Calories also carry the model's calorie ranges, as bands.
+  ...(key === 'calories' ? { energy: (d: DaySummary) => d.energy } : {}),
   key,
   label: LABELS[key],
   direction: hasGoal(key) ? goalDirection(key, goals ? goalRangeFor(goals, key) : null) : '',
@@ -111,6 +119,7 @@ interface RangeChartProps {
   selected: string | null
   /** A day was tapped. */
   onPick: (date: string) => void
+  onRangesWritten?: () => void
 }
 
 /**
@@ -134,7 +143,7 @@ interface RangeChartProps {
  * pixel sizes; each column is the day's button. Both use the same slot
  * math -- day i spans i/n to (i+1)/n -- so they line up.
  */
-function RangeChart({ series, view, today, selected, onPick }: RangeChartProps) {
+function RangeChart({ series, view, today, selected, onPick, onRangesWritten }: RangeChartProps) {
   const { days } = view
   const n = days.length
   const bars = n <= 7
@@ -143,7 +152,8 @@ function RangeChart({ series, view, today, selected, onPick }: RangeChartProps) 
   const goalOf = (d: DaySummary): number => { const g = series.goal(d); return !g ? 0 : under ? g.max : g.min }
   const floorOf = (d: DaySummary): number => (under ? series.goal(d)?.min ?? 0 : 0)
   // Headroom above the tallest thing, so a value label has somewhere to sit.
-  const max = Math.max(...days.map(goalOf), ...days.map((d) => series.value(d)), 1) * (bars ? 1.22 : 1.1)
+  const energies = days.map((d) => series.energy?.(d) ?? null)
+  const max = Math.max(...days.map(goalOf), ...days.map((d) => series.value(d)), ...energies.map((e) => e?.maintenance.max ?? 0), 1) * (bars ? 1.22 : 1.1)
   const slot = 100 / n
   const yPct = (value: number): number => Math.min(100, Math.max(0, (value / max) * 100))
   const states = days.map((d) => dayState(series, d, today))
@@ -178,6 +188,11 @@ function RangeChart({ series, view, today, selected, onPick }: RangeChartProps) 
       </div>
       <div className={`range-chart-plot${bars ? ' bars' : ''}`}>
         <svg className="range-line-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+          {/* The calorie ranges for each day's week, under everything: references, not goals -- nothing is judged against them. */}
+          {energies.map((e, i) => e && ENERGY_BANDS.map((band) => {
+            const top = 100 - yPct(e[band].max)
+            return <rect key={`${band}-${days[i]!.date}`} className={`range-energy ${band}`} x={i * slot} width={slot} y={top} height={Math.max(0, 100 - yPct(e[band].min) - top)} />
+          }))}
           {days.map((d, i) => {
             const g = yPct(goalOf(d))
             if (g <= 0) return null
@@ -239,6 +254,75 @@ function RangeChart({ series, view, today, selected, onPick }: RangeChartProps) 
           </span>
         ))}
       </div>
+      {series.energy && <CalorieRanges view={view} onWritten={onRangesWritten} />}
+    </div>
+  )
+}
+
+const BAND_LABEL: Record<EnergyBand, string> = { maintenance: 'Maintenance', slowLoss: 'Slow fat loss', fastLoss: 'Fast fat loss' }
+const WHERE: Record<NonNullable<NonNullable<RangeView['energy']>['band']>, string> = {
+  maintenance: 'in the maintenance range', slowLoss: 'in the slow fat-loss range', fastLoss: 'in the fast fat-loss range',
+  between: 'between ranges', above: 'above maintenance', below: 'below the fast fat-loss range',
+}
+
+/**
+ * Under the calorie chart, with a BMR set: the model's three ranges for the
+ * week (the current one, in a month), where the average day lands among
+ * them, and the model's note. Weeks without ranges yet are asked for once
+ * per visit, by themselves -- a model takes a minute or so -- and the range
+ * is fetched again when they're in.
+ */
+function CalorieRanges({ view, onWritten }: { view: RangeView; onWritten?: () => void }) {
+  const [writing, setWriting] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const key = `${view.start}..${view.end}|${view.energy?.missing.join(',') ?? ''}`
+  const attempted = useRef<string | null>(null)
+  const missing = view.energy?.missing.length ?? 0
+
+  const write = async (): Promise<void> => {
+    setWriting(true)
+    setError(null)
+    try {
+      await api.writeEnergy(view.start, view.end)
+      onWritten?.()
+    } catch (err) {
+      setError((err as Error).message)
+    } finally {
+      setWriting(false)
+    }
+  }
+  useEffect(() => {
+    if (!missing || writing || attempted.current === key) return
+    attempted.current = key
+    void write()
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, missing])
+
+  if (!view.energy) return null
+  const today = localDate()
+  // The week to spell out: today's if it's in view, else the latest with ranges.
+  const shown = view.days.find((d) => d.date === today && d.energy)?.energy ?? [...view.days].reverse().find((d) => d.energy)?.energy
+  const n = (v: number): string => Math.round(v).toLocaleString()
+  return (
+    <div className="range-energy-note">
+      {shown && (
+        <div className="range-energy-key">
+          {ENERGY_BANDS.map((b) => (
+            <span key={b} className="range-energy-item">
+              <span className={`key ${b}`} aria-hidden="true" />{BAND_LABEL[b]} {n(shown[b].min)}–{n(shown[b].max)}
+            </span>
+          ))}
+        </div>
+      )}
+      {shown && view.energy.band && <div>Averaging {n(view.averages.calories)} kcal: {WHERE[view.energy.band]}.</div>}
+      {shown?.note && <div className="range-energy-why">{shown.note} <span className="range-energy-model">{shown.model}</span></div>}
+      {writing && <div><span className="spinner" aria-hidden="true" /> Working out calorie ranges for {missing === 1 ? 'this plan' : `${missing} weeks' plans`}…</div>}
+      {!writing && error && (
+        <div>
+          Couldn&apos;t work out the calorie ranges: {error}{' '}
+          <button type="button" className="link-btn accent" onClick={() => void write()}>Try again</button>
+        </div>
+      )}
     </div>
   )
 }
@@ -302,7 +386,7 @@ function DayBoxes({ kind, days, today, state, describe, onSelectDay }: DayBoxesP
  * Averages are explained in RangeView's own doc comment -- macros average
  * over days actually logged, water and alcohol over every day in the range.
  */
-export default function RangeSummary({ view, onSelectDay, part = 'nutrition', workoutGoals }: RangeSummaryProps) {
+export default function RangeSummary({ view, onSelectDay, part = 'nutrition', workoutGoals, onRangesWritten }: RangeSummaryProps) {
   const { days, goals, scorecard, averages, loggedDays, totalDays, averagedDays, water, alcohol, workouts, meditation, dog } = view
   const today = localDate()
   const isWeek = days.length <= 7
@@ -387,7 +471,7 @@ export default function RangeSummary({ view, onSelectDay, part = 'nutrition', wo
       {part === 'nutrition' && (
         <>
       {(view.charts ?? DEFAULT_CHARTS).map((key) => (key === 'calories' ? nutrientSeries('calories', goals) : SERIES[key])).map((series) => (
-        <RangeChart key={series.key} series={series} view={view} today={today} selected={selected} onPick={pick} />
+        <RangeChart key={series.key} series={series} view={view} today={today} selected={selected} onPick={pick} onRangesWritten={onRangesWritten} />
       ))}
       {!isWeek && (view.charts ?? DEFAULT_CHARTS).length > 0 && <div className="range-hint">Tap a day for its numbers; tap it again to open that day.</div>}
       <div className="range-coverage">

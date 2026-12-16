@@ -43,7 +43,7 @@ export default function SettingsSheet({ open, session, onClose, onSaved }: Setti
 }
 
 /** The number fields, as typed; each is parsed and checked on every render. */
-type NumberField = 'minCalories' | 'calories' | 'protein' | 'fat' | 'fiber' | 'water' | 'alcoholWeekly' | 'meditationMinutes' | 'dogWalks' | 'walkMiles'
+type NumberField = 'minCalories' | 'calories' | 'protein' | 'fat' | 'fiber' | 'water' | 'alcoholWeekly' | 'meditationMinutes' | 'dogWalks' | 'walkMiles' | 'bmr'
 const NUMBER_FIELDS: { key: NumberField; label: string; hint?: string }[] = [
   // The grid: the calorie range, then the floors to reach every day.
   { key: 'minCalories', label: 'Calories (kcal, min)' },
@@ -56,7 +56,12 @@ const NUMBER_FIELDS: { key: NumberField; label: string; hint?: string }[] = [
   { key: 'meditationMinutes', label: 'Meditation (minutes per day)', hint: 'Sits are 25 minutes each, so 50 is two a day.' },
   { key: 'dogWalks', label: 'Dog walks (per day)' },
   { key: 'walkMiles', label: 'Dog walk length (miles)', hint: 'What one tap logs. Walks already logged keep their length.' },
+  // Drawn on its own, under Calorie ranges, not in the run of goals above.
+  { key: 'bmr', label: 'BMR (kcal per day)' },
 ]
+/** The goals drawn in the run under the calorie grid: everything after it but the BMR. */
+const OTHER_FIELDS = NUMBER_FIELDS.slice(5).filter((f) => f.key !== 'bmr')
+const BMR_FIELD = NUMBER_FIELDS.find((f) => f.key === 'bmr')!
 
 /**
  * One activity as it's being edited. An existing one keeps its id (logs and
@@ -124,6 +129,7 @@ function SettingsForm({ onClose, onSaved }: { onClose: () => void; onSaved: () =
         minCalories: String(g.minCalories), calories: String(g.calories), protein: String(g.protein), fat: String(g.fat), fiber: String(g.fiber), water: String(g.water), alcoholWeekly: String(g.alcoholWeekly),
         meditationMinutes: String(g.meditationMinutes),
         dogWalks: String(g.dogWalks), walkMiles: String(g.walkMiles),
+        bmr: g.bmr ? String(g.bmr) : '',
       })
     }).catch((err) => toast.error((err as Error).message))
     api.settings().then(setSettings).catch(() => { /* the placeholder just stays generic */ })
@@ -170,12 +176,14 @@ function SettingsForm({ onClose, onSaved }: { onClose: () => void; onSaved: () =
   const kindsInvalid = !kinds || kinds.length === 0 || kinds.some((r) => kindProblem(r) !== null)
 
   const parsed = drafts
-    ? Object.fromEntries(NUMBER_FIELDS.map((f) => [f.key, parseNum(drafts[f.key])])) as Record<NumberField, number | null>
+    // A blank BMR is none (0): no calorie ranges are drawn.
+    ? Object.fromEntries(NUMBER_FIELDS.map((f) => [f.key, f.key === 'bmr' && !drafts.bmr.trim() ? 0 : parseNum(drafts[f.key])])) as Record<NumberField, number | null>
     : null
   // A plan count is sessions: a whole number, at most two a day.
   const badValue = (key: NumberField, v: number | null): boolean =>
     v == null || v < 0 || (key.startsWith('plan:') && (!Number.isInteger(v) || v > 14))
     || (key === 'dogWalks' && (!Number.isInteger(v) || v > 20)) || (key === 'walkMiles' && (v === 0 || v > 50))
+    || (key === 'bmr' && v !== 0 && (v < 500 || v > 5000))
   const invalid = parsed ? NUMBER_FIELDS.filter((f) => badValue(f.key, parsed[f.key])).map((f) => f.key) : []
   // A range's bottom can't sit above its top.
   if (parsed && !invalid.length && parsed.minCalories! > parsed.calories!) invalid.push('minCalories')
@@ -218,7 +226,7 @@ function SettingsForm({ onClose, onSaved }: { onClose: () => void; onSaved: () =
       const next: Goals = {
         calories: parsed.calories!, minCalories: parsed.minCalories!, protein: parsed.protein!, fat: parsed.fat!, fiber: parsed.fiber!, water: parsed.water!, alcoholWeekly: parsed.alcoholWeekly!,
         meditationMinutes: parsed.meditationMinutes!,
-        dogWalks: parsed.dogWalks!, walkMiles: parsed.walkMiles!,
+        dogWalks: parsed.dogWalks!, walkMiles: parsed.walkMiles!, bmr: parsed.bmr!,
         workoutPlan: planNext,
       }
       await api.setGoals(next)
@@ -247,7 +255,8 @@ function SettingsForm({ onClose, onSaved }: { onClose: () => void; onSaved: () =
       {f.hint && <div className="hint">{f.hint}</div>}
       {invalid.includes(f.key) && (
         <div className="hint bad">
-          {f.key === 'dogWalks' ? 'A whole number, 0 to 20.'
+          {f.key === 'bmr' ? '500 to 5,000 kcal, or leave it blank.'
+            : f.key === 'dogWalks' ? 'A whole number, 0 to 20.'
             : f.key === 'walkMiles' ? 'More than 0, up to 50 miles.'
               : 'Needs a non-negative number.'}
         </div>
@@ -263,7 +272,15 @@ function SettingsForm({ onClose, onSaved }: { onClose: () => void; onSaved: () =
               {NUMBER_FIELDS.slice(0, 5).map(field)}
             </div>
             <div className="hint">The same every day. A calorie minimum of 0 makes the maximum a cap alone. Carbs are counted in Day view, with no goal.</div>
-            {NUMBER_FIELDS.slice(5).map(field)}
+            {OTHER_FIELDS.map(field)}
+
+            <h3 className="sheet-h">Calorie ranges</h3>
+            {field(BMR_FIELD)}
+            <div className="hint">
+              From a body-composition scan or a calculator. With it, the coach&apos;s model reads each week&apos;s
+              training plan and works out three daily ranges for it, to maintain, to lose fat slowly and to lose it
+              fast, and the Week and Month calorie charts draw them. A change to the plan or the BMR gets new ones.
+            </div>
 
             <h3 className="sheet-h">Workout activities</h3>
             <div className="hint">

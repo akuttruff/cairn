@@ -20,6 +20,8 @@ export const DEFAULT_GOALS: Goals = {
   // Two one-mile walks a day.
   dogWalks: 2,
   walkMiles: 1,
+  // Not known until it's entered: no maintenance line until then.
+  bmr: 0,
 }
 
 export const UNITS: Record<NutrientKey, string> = {

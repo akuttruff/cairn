@@ -155,7 +155,7 @@ describe('rangeStatus', () => {
 })
 
 const GOALS: Goals = {
-  calories: 1800, minCalories: 0, protein: 130, fat: 60, fiber: 30, water: 72, alcoholWeekly: 7, meditationMinutes: 10, dogWalks: 2, walkMiles: 1,
+  calories: 1800, minCalories: 0, protein: 130, fat: 60, fiber: 30, water: 72, alcoholWeekly: 7, meditationMinutes: 10, dogWalks: 2, walkMiles: 1, bmr: 0,
   workoutPlan: { wod: 2, weightlifting: 2, run: 0, cycling: 0, yoga: 4, pilates: 1 },
 }
 
@@ -232,7 +232,7 @@ describe('scoreDays', () => {
   const goals = resolveGoals(GOALS)
   const summary = (totals: Partial<Record<NutrientKey, number>>, entryCount = 1): DaySummary => ({
     date: '2026-09-22', entryCount, goals, holiday: false, water: 0, alcohol: 0,
-    workouts: 0, workoutMinutes: 0, meditationMinutes: 0, dogWalks: 0, dogMiles: 0,
+    workouts: 0, workoutMinutes: 0, meditationMinutes: 0, dogWalks: 0, dogMiles: 0, energy: null,
     totals: { calories: 0, protein: 0, fat: 0, carbs: 0, fiber: 0, ...totals },
     missing: { calories: 0, protein: 0, fat: 0, carbs: 0, fiber: 0 },
   })

@@ -57,6 +57,7 @@ The app has two sections, along the bottom: Nutrition, which it opens on, and Tr
 - **Food lookup** works three ways. Search the USDA FoodData Central and Open Food Facts databases, scan a nutrition label from a photo for a local vision model to read, or ask for an online lookup, where a local model with a web-research tool reads the restaurant's or brand's own page.
 - **Label scanning** turns a picture into a food. Upload a photo or screenshot of a nutrition label, paste one, or drop it anywhere on the page. A local vision model reads it and fills in the Manual tab: name, brand, serving and macros. The food is ticked to save to My foods, so it is there for next time once you have checked it.
 - **My foods** keeps anything you have typed or confirmed, for one-tap logging, and saved meals log several at once.
+- **Calorie ranges.** Enter your BMR in Settings and the coach's model reads each week's training plan, day by day and session by session, and works out three daily ranges for it: maintenance, slow fat loss and fast fat loss. The Week and Month calorie charts draw them as bands, say which one your average day lands in, and show the model's note on why. Weeks with the same plan share an answer; change the plan or the BMR and that week is worked out again the next time you look at it.
 - **Water and tea** count toward one daily water goal; **alcohol** is tracked against a weekly cap.
 - **Notes** are two or three short paragraphs on a week or a month, written from your own numbers against your goals.
 

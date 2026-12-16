@@ -259,7 +259,7 @@ export default function App() {
                 <button type="button" onClick={() => void range!.refresh()}>Retry</button>
               </div>
             )}
-            {range!.view && <RangeSummary view={range!.view} onSelectDay={selectDay} />}
+            {range!.view && <RangeSummary view={range!.view} onSelectDay={selectDay} onRangesWritten={() => void range!.refresh()} />}
           </>
         )}
       </main>

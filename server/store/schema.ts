@@ -77,7 +77,8 @@ CREATE TABLE IF NOT EXISTS goals (id INTEGER PRIMARY KEY CHECK (id = 1),
   fiber REAL NOT NULL, water_ounces REAL NOT NULL DEFAULT 72, alcohol_weekly REAL NOT NULL DEFAULT 7,
   workouts_weekly REAL NOT NULL DEFAULT 4, meditation_minutes REAL NOT NULL DEFAULT 10,
   calorie_buffer REAL NOT NULL DEFAULT 100, workout_plan TEXT, training_water REAL NOT NULL DEFAULT 32,
-  dog_walks REAL NOT NULL DEFAULT 2, walk_miles REAL NOT NULL DEFAULT 1, max_calories REAL NOT NULL DEFAULT 1800, min_calories REAL NOT NULL DEFAULT 0);
+  dog_walks REAL NOT NULL DEFAULT 2, walk_miles REAL NOT NULL DEFAULT 1, max_calories REAL NOT NULL DEFAULT 1800, min_calories REAL NOT NULL DEFAULT 0,
+  bmr REAL NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS settings (id INTEGER PRIMARY KEY CHECK (id = 1),
   usda_api_key TEXT NOT NULL DEFAULT '', lm_studio_url TEXT NOT NULL DEFAULT 'http://127.0.0.1:1234',
   lm_studio_token TEXT NOT NULL DEFAULT '', research_model TEXT NOT NULL DEFAULT '', auto_lookup INTEGER NOT NULL DEFAULT 1,
@@ -178,6 +179,10 @@ CREATE TABLE IF NOT EXISTS lookup_cache (
 CREATE TABLE IF NOT EXISTS holidays (date TEXT PRIMARY KEY);
 
 -- Notes on a week or month, written by the local model; fingerprint is what they were written from.
+-- Calorie ranges for a week of training, from the local model, by a fingerprint of what they were written from (server/energy.ts).
+CREATE TABLE IF NOT EXISTS energy_ranges (
+  fingerprint TEXT PRIMARY KEY, body TEXT NOT NULL, model TEXT NOT NULL, at INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS range_notes (
   key TEXT PRIMARY KEY, start_date TEXT NOT NULL, end_date TEXT NOT NULL, fingerprint TEXT NOT NULL,
   text TEXT NOT NULL, model TEXT NOT NULL, at INTEGER NOT NULL
@@ -373,5 +378,13 @@ function migrateSchema(db: DatabaseSync): void {
     const cols = db.prepare('PRAGMA table_info(goals)').all() as { name: string }[]
     if (!cols.some((c) => c.name === 'min_calories')) db.exec('ALTER TABLE goals ADD COLUMN min_calories REAL NOT NULL DEFAULT 0')
     db.exec('PRAGMA user_version = 23')
+  }
+  // 24 is skipped: a stashed experiment (Monday-start weeks) took it on the live database, so a database
+  // may be at 24 without anything here having run. 25 checks for its column rather than trusting the number.
+  if (version < 25) {
+    // A BMR, for the calorie ranges on the calorie chart; 0 until one is entered.
+    const cols = db.prepare('PRAGMA table_info(goals)').all() as { name: string }[]
+    if (!cols.some((c) => c.name === 'bmr')) db.exec('ALTER TABLE goals ADD COLUMN bmr REAL NOT NULL DEFAULT 0')
+    db.exec('PRAGMA user_version = 25')
   }
 }

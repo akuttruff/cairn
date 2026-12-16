@@ -3,7 +3,8 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { Store, ValidationError } from './store.ts'
+import { Store, ValidationError, energyBand } from './store.ts'
+import { energyFingerprint } from './energy.ts'
 import { DEFAULT_GOALS, addDays, mondayOf } from '../src/lib/nutrition.ts'
 import { DEFAULT_WORKOUT_KINDS } from '../src/types.ts'
 import type { NewEntry, Nutrients } from '../src/types.ts'
@@ -1393,5 +1394,62 @@ describe('notes on a week or month', () => {
   it('stores a notes model of its own in settings', () => {
     expect(store.setSettings({ notesModel: ' qwen/qwen3.5-9b ' }).notesModel).toBe('qwen/qwen3.5-9b')
     expect(new Store({ dir }).getSettings().notesModel).toBe('qwen/qwen3.5-9b')
+  })
+})
+
+describe('calorie ranges', () => {
+  const MON = '2026-09-21'
+  const RANGES = {
+    maintenance: { min: 2200, max: 2400 }, slowLoss: { min: 1800, max: 2000 }, fastLoss: { min: 1500, max: 1700 },
+    note: 'Lifting most days.', model: 'coach-27b', at: 1,
+  }
+
+  it('keeps a BMR, and checks it', () => {
+    expect(store.getGoals().bmr).toBe(0)
+    store.setGoals({ bmr: 1450 })
+    expect(new Store({ dir }).getGoals().bmr).toBe(1450)
+    expect(() => store.setGoals({ bmr: 300 })).toThrow(/500 to 5000/)
+    store.setGoals({ bmr: 0 })
+    expect(store.getGoals().bmr).toBe(0)
+  })
+
+  it('leaves ranges out until a BMR is set', () => {
+    const r = store.getRange(MON, addDays(MON, 6))
+    expect(r.days.every((d) => d.energy === null)).toBe(true)
+    expect(r.energy).toBeNull()
+  })
+
+  it("says which weeks still need ranges, and draws a week's once they're saved under its plan's fingerprint", () => {
+    store.setGoals({ bmr: 1500 })
+    store.setWeekPlan(addDays(MON, 7), { wod: 3 })
+    const before = store.getRange(MON, addDays(MON, 13))
+    expect(before.energy).toEqual({ missing: [MON, addDays(MON, 7)], band: null })
+    store.saveEnergy(energyFingerprint(store.energyWeek(MON)), RANGES)
+    const after = store.getRange(MON, addDays(MON, 13))
+    expect(after.days[0]!.energy).toEqual(RANGES)
+    expect(after.days[7]!.energy).toBeNull()
+    expect(after.energy!.missing).toEqual([addDays(MON, 7)])
+  })
+
+  it('needs new ranges when the BMR or the plan changes', () => {
+    store.setGoals({ bmr: 1500 })
+    const fp = energyFingerprint(store.energyWeek(MON))
+    store.setGoals({ bmr: 1600 })
+    expect(energyFingerprint(store.energyWeek(MON))).not.toBe(fp)
+    store.setGoals({ bmr: 1500 })
+    expect(energyFingerprint(store.energyWeek(MON))).toBe(fp)
+    store.setWeekPlan(MON, { wod: 1 })
+    expect(energyFingerprint(store.energyWeek(MON))).not.toBe(fp)
+  })
+
+  it('says which range the average day lands in', () => {
+    const day = (calories: number) => ({ energy: RANGES, totals: { calories, protein: 0, fat: 0, carbs: 0, fiber: 0 } })
+    expect(energyBand([])).toBeNull()
+    expect(energyBand([day(2300)])).toBe('maintenance')
+    expect(energyBand([day(1900), day(1900)])).toBe('slowLoss')
+    expect(energyBand([day(1600)])).toBe('fastLoss')
+    expect(energyBand([day(2100)])).toBe('between')
+    expect(energyBand([day(2600)])).toBe('above')
+    expect(energyBand([day(1200)])).toBe('below')
   })
 })

@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { ALCOHOL_KINDS, APP_ICONS, BODY_METRICS, CHARTABLE, DRINKS, MEALS, NUTRIENTS } from '../src/types.ts'
 import type {
-  AlcoholKind, AlcoholLog, DayCopy, DaySummary, DayView, Drink, Entry, Food, Goals,
+  AlcoholKind, AlcoholLog, DayCopy, DaySummary, DayView, Drink, EnergyRanges, Entry, Food, Goals,
   Meal, MealPreset, MealPresetItem, MeditationLog, DogWalkLog, NewEntry, Nutrients, NutrientKey, PublicSettings,
   RangeView, Settings, WaterLog, WorkoutKind, WorkoutLog, WorkoutPlan,
 } from '../src/types.ts'
@@ -12,6 +12,8 @@ import {
   addDays, alcoholCalories, DEFAULT_GOALS, daysBetween, isDateString, localDate, mondayOf, resolveGoals, round1, scale,
   scoreDays, scoreDogWalks, scoreMeditation, scoreWater, streakThrough, sumDay,
 } from '../src/lib/nutrition.ts'
+import { energyFingerprint } from './energy.ts'
+import type { EnergyWeek } from './energy.ts'
 import { LOOKUP_TTL_MS, normalizeQuery } from './research.ts'
 import type { ResearchResult } from './research.ts'
 import { gramsFor, multiply } from '../src/lib/units.ts'
@@ -307,7 +309,30 @@ export class Store {
     const dogByDate = groupBy(this.stmts.selectDogWalksBetween.all(start, end) as unknown as DogWalkLogRow[], 'date')
     const holidays = new Set((this.stmts.selectHolidaysBetween.all(start, end) as unknown as { date: string }[]).map((r) => r.date))
 
-    const goals = resolveGoals(this.getGoals())
+    const goalsRaw = this.getGoals()
+    const goals = resolveGoals(goalsRaw)
+    const kinds = this.getSettings().workoutKinds
+    const kindIds = kinds.map((k) => k.id)
+    // Each week's plan, by its Monday: for the workout goals below, and for maintenance calories.
+    const plans = new Map<string, WorkoutPlan>()
+    const planOf = (date: string): WorkoutPlan => {
+      const week = mondayOf(date)
+      if (!plans.has(week)) plans.set(week, this.planForWeek(week).plan)
+      return plans.get(week)!
+    }
+    // Each week's calorie ranges, if the model has written them for its plan as it stands; the weeks it hasn't, by Monday.
+    const energyByWeek = new Map<string, EnergyRanges | null>()
+    const missingEnergy: string[] = []
+    const energyOf = (date: string): EnergyRanges | null => {
+      const week = mondayOf(date)
+      if (!energyByWeek.has(week)) {
+        const w = goalsRaw.bmr > 0 ? this.energyWeek(week, goalsRaw.bmr) : null
+        const ranges = w ? this.getEnergy(energyFingerprint(w)) : null
+        if (w && !ranges) missingEnergy.push(week)
+        energyByWeek.set(week, ranges)
+      }
+      return energyByWeek.get(week)!
+    }
     const days: DaySummary[] = []
     for (let date = start; date <= end; date = addDays(date, 1)) {
       const dayEntries = entriesByDate.get(date) ?? []
@@ -322,6 +347,7 @@ export class Store {
         meditationMinutes: (meditationByDate.get(date) ?? []).reduce((sum, r) => sum + r.minutes, 0),
         dogWalks: (dogByDate.get(date) ?? []).length,
         dogMiles: round1((dogByDate.get(date) ?? []).reduce((sum, r) => sum + r.miles, 0)),
+        energy: energyOf(date),
         ...sumDay(dayEntries),
       })
     }
@@ -354,19 +380,12 @@ export class Store {
     const alcoholTotal = days.reduce((sum, d) => sum + d.alcohol, 0)
     const byKind = countByKind(alcoholRows)
 
-    const kinds = this.getSettings().workoutKinds
-    const kindIds = kinds.map((k) => k.id)
     const workoutsByKind = zeroByKind(kindIds)
     for (const r of workoutRows) if (r.kind in workoutsByKind) workoutsByKind[r.kind as WorkoutKind]++
     // Each day carries a seventh of its own week's plan, so a range that cuts a week
     // (a month starting midweek) gets that share of it; whole weeks come out exact.
-    const plans = new Map<string, WorkoutPlan>()
     const goalShare = zeroByKind(kindIds)
-    for (const d of days) {
-      const week = mondayOf(d.date)
-      if (!plans.has(week)) plans.set(week, this.planForWeek(week).plan)
-      for (const k of kindIds) goalShare[k] += (plans.get(week)![k] ?? 0) / 7
-    }
+    for (const d of days) for (const k of kindIds) goalShare[k] += (planOf(d.date)[k] ?? 0) / 7
     const goalByKind = Object.fromEntries(kindIds.map((k) => [k, Math.round(goalShare[k])])) as Record<WorkoutKind, number>
     const meditationTotal = days.reduce((sum, d) => sum + d.meditationMinutes, 0)
     // A streak runs up to today at the latest -- the days still ahead can't have broken it -- and a
@@ -408,6 +427,7 @@ export class Store {
         streak: streakThrough(days, (d) => d.dogWalks > 0, dogThrough),
       },
       body: this.getBodyBetween(start, end),
+      energy: goalsRaw.bmr > 0 ? { missing: missingEnergy, band: energyBand(loggedBasis) } : null,
     }
   }
 
@@ -938,6 +958,34 @@ export class Store {
     }
   }
 
+  // --- calorie ranges -----------------------------------------------------------
+
+  /** What a week's calorie ranges are written from: the BMR, the latest weight by the week's end, and its plan. */
+  energyWeek(weekStart: string, bmr = this.getGoals().bmr): EnergyWeek {
+    return {
+      bmr,
+      weightKg: this.getBody(addDays(weekStart, 6)).weight?.value ?? null,
+      schema: this.training.plannedWeek(weekStart),
+      plan: this.planForWeek(weekStart).plan,
+      kinds: this.getSettings().workoutKinds,
+    }
+  }
+
+  getEnergy(fingerprint: string): EnergyRanges | null {
+    const row = this.stmts.selectEnergy.get(fingerprint) as { body: string; model: string; at: number } | undefined
+    if (!row) return null
+    try {
+      return { ...(JSON.parse(row.body) as Omit<EnergyRanges, 'model' | 'at'>), model: row.model, at: row.at }
+    } catch {
+      return null
+    }
+  }
+
+  saveEnergy(fingerprint: string, ranges: EnergyRanges): void {
+    const { model, at, ...body } = ranges
+    this.stmts.upsertEnergy.run(fingerprint, JSON.stringify(body), model, at)
+  }
+
   // --- notes on a week or month ----------------------------------------------
 
   /** The notes written for this exact range, if any, with what they were written from. */
@@ -1047,6 +1095,10 @@ export class Store {
     if (input.meditationMinutes !== undefined) next.meditationMinutes = cleanGoalNumber(input.meditationMinutes, 'meditationMinutes', 1440)
     if (input.dogWalks !== undefined) next.dogWalks = cleanGoalNumber(input.dogWalks, 'dogWalks', 20)
     if (input.walkMiles !== undefined) next.walkMiles = cleanGoalNumber(input.walkMiles, 'walkMiles', 50)
+    if (input.bmr !== undefined) {
+      next.bmr = cleanGoalNumber(input.bmr, 'bmr', 5000)
+      if (next.bmr > 0 && next.bmr < 500) throw new ValidationError('bmr must be 500 to 5000 kcal, or 0 for none')
+    }
     this.stmts.updateGoals.run(...goalsParams(next))
     return next
   }
@@ -1118,4 +1170,23 @@ export class Store {
     this.stmts.updateSettings.run(next.usdaApiKey, next.lmStudioUrl, next.lmStudioToken, next.researchModel, next.autoLookup ? 1 : 0, next.appIcon, JSON.stringify(next.charts), JSON.stringify(next.workoutKinds), next.notesModel, next.labelModel, next.preferredModel, JSON.stringify(next.equipment), next.trainingModel, next.planChatModel)
     return this.getPublicSettings()
   }
+}
+
+/**
+ * Which calorie range the average day's eating falls in, over days that
+ * have ranges, each against its own week's: the average intake against the
+ * averaged ranges. Null with no such day.
+ */
+export function energyBand(days: Pick<DaySummary, 'energy' | 'totals'>[]): NonNullable<RangeView['energy']>['band'] {
+  const counted = days.filter((d) => d.energy)
+  if (!counted.length) return null
+  const mean = (f: (d: (typeof counted)[number]) => number): number => counted.reduce((s, d) => s + f(d), 0) / counted.length
+  const intake = mean((d) => d.totals.calories)
+  const r = (band: 'maintenance' | 'slowLoss' | 'fastLoss') => ({ min: mean((d) => d.energy![band].min), max: mean((d) => d.energy![band].max) })
+  const m = r('maintenance'), slow = r('slowLoss'), fast = r('fastLoss')
+  if (intake > m.max) return 'above'
+  if (intake >= m.min) return 'maintenance'
+  if (intake >= slow.min && intake <= slow.max) return 'slowLoss'
+  if (intake >= fast.min && intake <= fast.max) return 'fastLoss'
+  return intake < fast.min ? 'below' : 'between'
 }

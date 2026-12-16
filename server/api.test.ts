@@ -342,6 +342,48 @@ describe('reading a label', () => {
   })
 })
 
+describe('calorie ranges', () => {
+  const MON = '2026-09-21'
+  const REPLY = { maintenance: [2200, 2400], slowLoss: [1800, 2000], fastLoss: [1500, 1700], note: 'Mostly lifting.' }
+  const model = () => {
+    upstream.mockImplementation(async (url: string) => {
+      if (url.endsWith('/api/v1/models')) return new Response(JSON.stringify({ models: [{ type: 'llm', key: 'coach', loaded_instances: [{ id: 'coach' }] }] }))
+      const enc = new TextEncoder()
+      return new Response(new ReadableStream({
+        start(c) {
+          c.enqueue(enc.encode(`data: ${JSON.stringify({ type: 'message.delta', content: JSON.stringify(REPLY) })}\n\n`))
+          c.close()
+        },
+      }), { status: 200, headers: { 'content-type': 'text/event-stream' } })
+    })
+  }
+
+  it('needs a BMR first', async () => {
+    expect((await call('POST', '/api/energy', { start: MON, end: '2026-09-27' })).status).toBe(400)
+  })
+
+  it('asks the model once per distinct plan, and comes back with the ranges drawn in', async () => {
+    model()
+    await call('PUT', '/api/targets', { bmr: 1500 })
+    const res = await call('POST', '/api/energy', { start: MON, end: '2026-10-04' })
+    expect(res.status).toBe(200)
+    const days = res.body.days as { energy: { maintenance: unknown; model: string } | null }[]
+    expect(days[0]!.energy).toMatchObject({ maintenance: { min: 2200, max: 2400 }, model: 'coach' })
+    expect(days[13]!.energy).toMatchObject({ maintenance: { min: 2200, max: 2400 } })
+    expect(res.body.energy).toEqual({ missing: [], band: null })
+    // Both weeks have the default plan: one question covers them.
+    expect(upstream.mock.calls.filter(([u]) => String(u).endsWith('/api/v1/chat'))).toHaveLength(1)
+  })
+
+  it("says why, when the model can't answer", async () => {
+    upstream.mockImplementation(async () => { throw new Error('connect ECONNREFUSED 127.0.0.1:1234') })
+    await call('PUT', '/api/targets', { bmr: 1500 })
+    const res = await call('POST', '/api/energy', { start: MON, end: '2026-09-27' })
+    expect(res.status).toBe(502)
+    expect(String(res.body.error)).not.toBe('server error')
+  })
+})
+
 describe('lm models', () => {
   it('lists the LLMs LM Studio has, without the token', async () => {
     upstream.mockImplementation(async () => ({

@@ -29,10 +29,10 @@ const WORKOUTS_DAY = {
 }
 /** What Settings edits and /api/goals returns -- separate shape from GOALS above (a resolved, per-day view). */
 const STORED_GOALS: Goals = {
-  calories: 1800, minCalories: 0, protein: 130, fat: 60, fiber: 30, water: 72, alcoholWeekly: 7, meditationMinutes: 10, dogWalks: 2, walkMiles: 1, workoutPlan: PLAN,
+  calories: 1800, minCalories: 0, protein: 130, fat: 60, fiber: 30, water: 72, alcoholWeekly: 7, meditationMinutes: 10, dogWalks: 2, walkMiles: 1, bmr: 0, workoutPlan: PLAN,
 }
 /** A range day's workout and meditation fields, with nothing logged. */
-const DAY_ACTIVITY = { holiday: false, workouts: 0, workoutMinutes: 0, meditationMinutes: 0, dogWalks: 0, dogMiles: 0 }
+const DAY_ACTIVITY = { holiday: false, workouts: 0, workoutMinutes: 0, meditationMinutes: 0, dogWalks: 0, dogMiles: 0, energy: null }
 
 const banana: Food = {
   id: 'usda:173944', name: 'Bananas, raw', source: 'usda', sourceId: '173944',
@@ -72,6 +72,7 @@ const range = (over: Partial<RangeView> = {}, start = mondayOf(TODAY)): RangeVie
   meditation: { total: 0, average: 0, days: 0, met: 0, of: 0, streak: 0 },
   dog: { walks: 0, miles: 0, days: 0, met: 0, of: 0, streak: 0 },
   body: { weight: null, bodyFat: null, leanMass: null, bmi: null },
+  energy: null,
   days: Array.from({ length: 7 }, (_, i) => ({
     date: addDays(start, i), entryCount: 0, water: 0, alcohol: 0, ...DAY_ACTIVITY, goals: GOALS, totals: ZERO, missing: ZERO,
   })),

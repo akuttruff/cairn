@@ -140,6 +140,8 @@ export interface Goals {
   dogWalks: number
   /** Miles in one walk: what a tap logs. */
   walkMiles: number
+  /** Basal metabolic rate, kcal a day; 0 until it's entered, and then nothing about maintenance is shown. */
+  bmr: number
 }
 
 /**
@@ -207,6 +209,27 @@ export interface WorkoutKindDef {
   id: string
   label: string
   icon: WorkoutIcon
+}
+
+/** The calorie ranges, lowest last, as the chart draws them. */
+export const ENERGY_BANDS = ['maintenance', 'slowLoss', 'fastLoss'] as const
+export type EnergyBand = (typeof ENERGY_BANDS)[number]
+
+/**
+ * Daily calorie ranges for one week's training, written by the local model
+ * from the BMR and that week's plan (see server/energy.ts): to maintain, to
+ * lose fat slowly, and to lose it fast. Kept under a fingerprint of what
+ * they were written from, so weeks with the same plan share them and a
+ * changed plan or BMR gets new ones.
+ */
+export interface EnergyRanges {
+  maintenance: MacroRange
+  slowLoss: MacroRange
+  fastLoss: MacroRange
+  /** One or two sentences from the model on why, or what to watch. */
+  note: string
+  model: string
+  at: number
 }
 
 /** The activities Cairn starts with; Settings can change, add to or remove them. */
@@ -378,6 +401,8 @@ export interface DaySummary extends DayTotals {
   meditationMinutes: number
   dogWalks: number
   dogMiles: number
+  /** The calorie ranges for this day's week; null with no BMR, or before the model has written them. */
+  energy: EnergyRanges | null
 }
 
 /** Per nutrient with a goal, how many of the range's logged days met it -- see goalMet() in lib/nutrition.ts. */
@@ -441,6 +466,15 @@ export interface RangeView {
   dog: { walks: number; miles: number; days: number; met: number; of: number; streak: number }
   /** Per kind: the first and last reading in the range, and the change between them; null with none in range. */
   body: Record<BodyMetric, { first: number; last: number; change: number; count: number } | null>
+  /**
+   * The calorie ranges, with a BMR set (else null). `missing`: the Mondays
+   * of weeks in the range the model hasn't written ranges for yet (POST
+   * /api/energy writes them). `band`: which range the average day's eating
+   * falls in, against the logged finished days' own ranges -- null with no
+   * such day, 'between' in a gap, 'above' over maintenance, 'below' under
+   * fast loss.
+   */
+  energy: { missing: string[]; band: EnergyBand | 'between' | 'above' | 'below' | null } | null
 }
 
 /** What a client sends to log something. The server assigns id and time. */

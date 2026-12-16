@@ -74,6 +74,8 @@ export interface Stmts {
   upsertLookup: StatementSync
   selectNotes: StatementSync
   upsertNotes: StatementSync
+  selectEnergy: StatementSync
+  upsertEnergy: StatementSync
   pruneLookups: StatementSync
 }
 
@@ -193,6 +195,11 @@ export function prepareStatements(db: DatabaseSync): Stmts {
     // The two latest readings of a kind on or before a day: the current one, and the one it changed from.
     selectBodyUpTo: db.prepare('SELECT * FROM body_measurements WHERE metric = ? AND date <= ? ORDER BY measured_at DESC LIMIT 2'),
     selectBodyBetween: db.prepare('SELECT * FROM body_measurements WHERE date >= ? AND date <= ? ORDER BY measured_at'),
+    selectEnergy: db.prepare('SELECT body, model, at FROM energy_ranges WHERE fingerprint = ?'),
+    upsertEnergy: db.prepare(
+      'INSERT INTO energy_ranges (fingerprint,body,model,at) VALUES (?,?,?,?) '
+      + 'ON CONFLICT(fingerprint) DO UPDATE SET body=excluded.body, model=excluded.model, at=excluded.at',
+    ),
     selectNotes: db.prepare('SELECT start_date AS start, end_date AS end, fingerprint, text, model, at FROM range_notes WHERE key = ?'),
     upsertNotes: db.prepare(
       'INSERT INTO range_notes (key,start_date,end_date,fingerprint,text,model,at) VALUES (?,?,?,?,?,?,?) '

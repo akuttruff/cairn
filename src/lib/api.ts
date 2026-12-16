@@ -59,6 +59,8 @@ async function request<T>(method: string, path: string, body?: unknown, signal?:
 export const api = {
   day: (date: string) => request<DayView>('GET', `/api/day/${date}`),
   range: (start: string, end: string) => request<RangeView>('GET', `/api/range?start=${start}&end=${end}`),
+  /** Have the model work out calorie ranges for the range's weeks that lack them; the range comes back with them in. */
+  writeEnergy: (start: string, end: string) => request<RangeView>('POST', '/api/energy', { start, end }),
   /** Mark a day as a holiday (its food kept out of week and month numbers), or not. */
   setHoliday: (date: string, holiday: boolean) =>
     request<{ date: string; holiday: boolean }>('PUT', `/api/holiday/${encodeURIComponent(date)}`, { holiday }),

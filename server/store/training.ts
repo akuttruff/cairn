@@ -490,6 +490,37 @@ export class TrainingStore {
     return covered ? out : null
   }
 
+  /**
+   * A week of the active schema, day by day, for working out its calorie
+   * ranges: each day's sessions with their items in words, whether it's a
+   * deload week, and the plan's name and goals. Null when no day of the
+   * week is in the schema.
+   */
+  plannedWeek(weekStart: string): {
+    name: string; goals: string; deload: boolean
+    days: { date: string; sessions: { title: string; kind: string; optional: boolean; items: { name: string; text: string }[] }[] }[]
+  } | null {
+    const plan = this.activePlan()
+    if (!plan) return null
+    let deload = false
+    let covered = false
+    const days = Array.from({ length: 7 }, (_, i) => {
+      const date = addDays(weekStart, i)
+      const at = weekOf(plan.schema, date, plan.repeats)
+      if (at) {
+        covered = true
+        if (plan.schema.deloadWeeks.includes(at.week)) deload = true
+      }
+      return {
+        date,
+        sessions: this.planOf(plan, date).map((s) => ({
+          title: s.title, kind: s.kind, optional: s.optional, items: s.items.map((it) => ({ name: it.name, text: it.text })),
+        })),
+      }
+    })
+    return covered ? { name: plan.schema.name, goals: plan.schema.goals ?? '', deload, days } : null
+  }
+
   /** The titles of what the active schema has on a date, for the Day view's link. */
   plannedTitles(date: string): string[] {
     const plan = this.activePlan()
