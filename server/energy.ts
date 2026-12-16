@@ -19,7 +19,7 @@ export const ENERGY_TIMEOUT_MS = 5 * 60_000
 /** Room for the thinking as well as the short answer. */
 export const ENERGY_MAX_TOKENS = 8000
 /** Part of the fingerprint: changing the prompt in a way that should redo every week means bumping this. */
-const PROMPT_VERSION = 1
+const PROMPT_VERSION = 2
 
 export const ENERGY_PROMPT = [
   'You are a sports nutrition coach. From someone\'s basal metabolic rate (BMR) and one week of their training plan,',
@@ -29,8 +29,8 @@ export const ENERGY_PROMPT = [
   'Judge each session by what it actually is: an easy yoga flow burns far less than heavy lifting or a hard conditioning workout,',
   'and a deload week less than a full one. Sessions marked optional may not happen: count them for half.',
   'Ranges are whole kcal per day, each 100 to 300 wide, fastLoss below slowLoss below maintenance.',
-  'Reply with JSON only, no other text: {"maintenance":[min,max],"slowLoss":[min,max],"fastLoss":[min,max],"note":"one or two',
-  'short sentences, addressed as you, on what drives these numbers or what to watch for"}.',
+  'Reply with JSON only, no other text: {"maintenance":[min,max],"slowLoss":[min,max],"fastLoss":[min,max],"note":"at most two',
+  'short sentences, under 45 words in all, addressed as you, on what drives these numbers or what to watch for"}.',
 ].join(' ')
 
 /** A week's plan as the energy ranges are written from it: the schema's days, or failing that, sessions per activity. */
@@ -93,6 +93,18 @@ export function energyFingerprint(w: EnergyWeek): string {
   return createHash('sha1').update(JSON.stringify(basis)).digest('hex').slice(0, 16)
 }
 
+/** The longest note kept; a longer one is cut back to its last whole sentence within this. */
+const NOTE_MAX = 320
+
+/** `text` cut back to whole sentences within `max` characters, never mid-word: what a long note keeps. */
+export function wholeSentences(text: string, max: number): string {
+  if (text.length <= max) return text
+  const head = text.slice(0, max)
+  const end = Math.max(head.lastIndexOf('. '), head.lastIndexOf('! '), head.lastIndexOf('? '), /[.!?]$/.test(head) ? head.length - 1 : -1)
+  if (end > 0) return head.slice(0, end + 1)
+  return `${head.slice(0, head.lastIndexOf(' '))}…`
+}
+
 /** A [min, max] pair the model gave, as a range: whole numbers, in order, within reason. */
 function toRange(raw: unknown): MacroRange | null {
   if (!Array.isArray(raw) || raw.length !== 2) return null
@@ -113,7 +125,7 @@ export function parseRanges(text: string): Omit<EnergyRanges, 'model' | 'at'> | 
   if (!maintenance || !slowLoss || !fastLoss) return null
   // Each range lower than the one above it.
   if (!(fastLoss.min <= slowLoss.min && slowLoss.min <= maintenance.min && fastLoss.max <= slowLoss.max && slowLoss.max <= maintenance.max)) return null
-  const note = typeof json.note === 'string' ? json.note.replace(/\*\*(.+?)\*\*/g, '$1').trim().slice(0, 400) : ''
+  const note = typeof json.note === 'string' ? wholeSentences(json.note.replace(/\*\*(.+?)\*\*/g, '$1').trim(), NOTE_MAX) : ''
   return { maintenance, slowLoss, fastLoss, note }
 }
 

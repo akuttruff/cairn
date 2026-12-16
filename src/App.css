@@ -214,8 +214,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 /* Under each day bar: "15 g left" / "5 g over" for a max, "20 g to go" / "Goal met" for a min. */
 .macro-status { font-family: var(--mono); font-size: 11px; color: var(--paper-dim); margin-top: 4px; }
 .macro-status.met { color: var(--moss); }
-.macro-status.over { color: var(--rust); }
-/* "stay under" / "reach", beside a goal's name in the week and month views. */
+/* "reach", beside a goal's name in the week and month views. */
 .goal-dir { font-family: var(--mono); font-size: 10px; font-weight: 400; color: var(--paper-dim); text-transform: uppercase; letter-spacing: 0.04em; margin-left: 4px; }
 /* ====== Water ====== */
 .water-card {
@@ -1124,16 +1123,38 @@ button:disabled { opacity: 0.45; cursor: default; }
 }
 /* The add button floats above the tabs: lift it clear of the bar too. */
 .app:has(.rest-bar) .fab { bottom: calc(var(--tabs-h) + var(--rest-h) + 14px); }
-/* The calorie chart's three ranges from the model: bands behind the bars, references rather than goals. */
-.range-energy { stroke: none; }
-.range-energy.maintenance { fill: var(--paper-dim); opacity: 0.13; }
-.range-energy.slowLoss { fill: var(--c-water); opacity: 0.2; }
-.range-energy.fastLoss { fill: var(--c-fat); opacity: 0.2; }
+/* The calorie ranges from the model: one hue at three depths, deepest for maintenance (the most kcal), so the
+   bands read as a scale rather than three unrelated things. A gap of the card's own surface separates them. */
+:root {
+  --band-fastLoss: color-mix(in srgb, var(--c-calories) 22%, var(--bg-raised));
+  --band-slowLoss: color-mix(in srgb, var(--c-calories) 38%, var(--bg-raised));
+  --band-maintenance: color-mix(in srgb, var(--c-calories) 56%, var(--bg-raised));
+}
+.range-energy { stroke: var(--bg-raised); stroke-width: 2; }
+.range-energy.maintenance { fill: var(--band-maintenance); }
+.range-energy.slowLoss { fill: var(--band-slowLoss); }
+.range-energy.fastLoss { fill: var(--band-fastLoss); }
+/* Zoomed to the ranges: taller, white dots ringed in the surface, the joining line in ink rather than the series hue. */
+.range-chart-plot.ranged { height: 150px; }
+.range-chart-plot.ranged .range-dot { background: var(--paper); box-shadow: 0 0 0 2px var(--bg-raised); }
+.range-chart-plot.ranged .range-line { stroke: var(--paper); opacity: 0.55; stroke-width: 1.5; }
+.range-chart-plot.ranged .range-val { color: var(--paper); }
 .range-energy-note { margin-top: 6px; font-size: 11px; color: var(--paper-dim); line-height: 1.45; display: grid; gap: 3px; }
-.range-energy-key { display: flex; flex-wrap: wrap; gap: 2px 12px; font-family: var(--mono); font-variant-numeric: tabular-nums; }
-.range-energy-item { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
-.range-energy-key .key { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
-.range-energy-key .key.maintenance { background: color-mix(in srgb, var(--paper-dim) 45%, transparent); }
-.range-energy-key .key.slowLoss { background: color-mix(in srgb, var(--c-water) 60%, transparent); }
-.range-energy-key .key.fastLoss { background: color-mix(in srgb, var(--c-fat) 60%, transparent); }
+/* The ranges' key: three columns, lowest first like the scale, each a swatch and name over its numbers. */
+.range-energy-key, .cal-band-key { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; font-size: 11px; color: var(--paper-dim); }
+.range-energy-item, .cal-band-item { display: grid; grid-template-columns: auto 1fr; column-gap: 5px; align-items: center; }
+.range-energy-item .nums, .cal-band-item .nums { grid-column: 2; font-family: var(--mono); color: var(--paper); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.range-energy-key .key, .cal-band-key .key { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
+.key.maintenance { background: var(--band-maintenance); }
+.key.slowLoss { background: var(--band-slowLoss); }
+.key.fastLoss { background: var(--band-fastLoss); }
 .range-energy-model { opacity: 0.7; font-family: var(--mono); font-size: 10px; }
+/* Day view: the fill over a strip of the ranges on the same scale, a tick where the day stands. */
+.cal-scale { display: grid; gap: 4px; }
+.cal-bands { position: relative; height: 10px; border-radius: 3px; background: var(--bg); }
+.cal-band { position: absolute; top: 0; bottom: 0; border-left: 2px solid var(--bg-raised); }
+.cal-band.maintenance { background: var(--band-maintenance); }
+.cal-band.slowLoss { background: var(--band-slowLoss); }
+.cal-band.fastLoss { background: var(--band-fastLoss); }
+.cal-marker { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--paper); border-radius: 1px; }
+.nutrient-fields.goal-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }

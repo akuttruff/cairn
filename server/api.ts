@@ -97,8 +97,8 @@ export function createApi(options: ApiOptions = {}) {
   const fetchImpl = options.fetchImpl ?? fetch
   /** Ranges whose notes are being written right now, so a double tap does not write twice. */
   const writing = new Set<string>()
-  /** Calorie ranges being written right now, by fingerprint, so two views asking at once don't ask the model twice. */
-  const writingEnergy = new Set<string>()
+  /** Calorie ranges being written right now, by fingerprint: a second view asking for the same week waits on the same answer. */
+  const writingEnergy = new Map<string, Promise<void>>()
   /** A label is being read: one picture at a time, since each occupies the vision model. */
   let readingLabel = false
   /** The next training schema being written: minutes on a big model, so the page polls rather than waits. */
@@ -325,18 +325,19 @@ export function createApi(options: ApiOptions = {}) {
       if (!view.energy) return json(res, 400, { error: 'Enter your BMR in Settings first.' })
       const todo = view.energy.missing.map((week) => store.energyWeek(week)).map((w) => ({ w, fp: energyFingerprint(w) }))
         .filter(({ fp }, i, all) => all.findIndex((x) => x.fp === fp) === i)
-      if (todo.length && todo.every(({ fp }) => writingEnergy.has(fp))) return json(res, 409, { error: 'Already working these ranges out.' })
-      const gone = clientGone(res)
       for (const { w, fp } of todo) {
-        if (writingEnergy.has(fp) || store.getEnergy(fp)) continue
-        writingEnergy.add(fp)
+        let job = writingEnergy.get(fp)
+        if (!job) {
+          // Not tied to this request: a view that gives up doesn't stop the answer another view is waiting on.
+          job = writeRanges(w, store.getSettings(), fetchImpl).then((r) => store.saveEnergy(fp, r))
+            .finally(() => writingEnergy.delete(fp))
+          writingEnergy.set(fp, job)
+        }
         try {
-          store.saveEnergy(fp, await writeRanges(w, store.getSettings(), fetchImpl, gone))
+          await job
         } catch (err) {
-          // The model's own reason (unreachable, a bad token, an answer that didn't hold together), for the chart to show.
+          // The model's own reason (unreachable, a bad token, an answer that didn't hold together), for the view to show.
           return json(res, 502, { error: (err as Error).message })
-        } finally {
-          writingEnergy.delete(fp)
         }
       }
       return json(res, 200, store.getRange(start, end))

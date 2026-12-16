@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   addDays, addMonths, alcoholCalories, alcoholCaloriesLogged, dogWalksMet, scoreDogWalks, calorieMismatch, daysBetween, emptyNutrients, endOfMonth, goalDirection, goalLabel,
-  goalMet, goalRangeFor, goalStatus,
+  energyPlace, goalMet, goalRangeFor, goalStatus, hasGoal, inPlace, whereIn,
   impliedCalories,
   isDateString, localDate, macroCalories, mondayOf, meditationMet, progress, rangeStatus, resolveGoals, scale, scoreDays, scoreMeditation,
   scoreWater, startOfMonth, streakThrough, sumDay, sumNutrients,
@@ -155,76 +155,72 @@ describe('rangeStatus', () => {
 })
 
 const GOALS: Goals = {
-  calories: 1800, minCalories: 0, protein: 130, fat: 60, fiber: 30, water: 72, alcoholWeekly: 7, meditationMinutes: 10, dogWalks: 2, walkMiles: 1, bmr: 0,
+  protein: 130, fat: 60, fiber: 30, water: 72, alcoholWeekly: 7, meditationMinutes: 10, dogWalks: 2, walkMiles: 1, bmr: 0,
   workoutPlan: { wod: 2, weightlifting: 2, run: 0, cycling: 0, yoga: 4, pilates: 1 },
 }
 
 describe('resolveGoals', () => {
-  it('takes the calorie range and the floors as set, the same every day', () => {
+  it('takes the floors as set, the same every day, and judges neither calories nor carbs', () => {
     const resolved = resolveGoals(GOALS)
-    expect(resolved.calories).toEqual({ min: 0, max: 1800 }) // no minimum: a cap alone
-    expect(resolveGoals({ ...GOALS, minCalories: 1500 }).calories).toEqual({ min: 1500, max: 1800 })
     expect(resolved.protein).toEqual({ min: 130, max: 130 })
     expect(resolved.fat).toEqual({ min: 60, max: 60 })
     expect(resolved.fiber).toBe(30)
     expect(resolved.water).toBe(72)
     expect(resolved.alcoholWeekly).toBe(7)
     expect(resolved.meditationMinutes).toBe(10)
-    // Carbs are counted, never judged.
     expect('carbs' in resolved).toBe(false)
+    expect('calories' in resolved).toBe(false)
     expect(goalRangeFor(resolved, 'carbs')).toBeNull()
+    expect(goalRangeFor(resolved, 'calories')).toBeNull()
+    expect(hasGoal('calories')).toBe(false)
+    expect(hasGoal('fiber')).toBe(true)
   })
 })
 
 describe('goalMet', () => {
-  it('treats calories as a cap: at or under the top is a hit, over is a miss', () => {
-    const r = { min: 0, max: 2100 }
-    expect(goalMet(2100, r, 'calories')).toBe(true) // exactly on the line counts
-    expect(goalMet(1200, r, 'calories')).toBe(true) // well under is still a hit
-    expect(goalMet(2101, r, 'calories')).toBe(false)
+  it('treats protein, fat and fiber as floors: at or over is a hit, under is a miss', () => {
+    expect(goalMet(130, { min: 130, max: 130 })).toBe(true) // exactly on the line counts
+    expect(goalMet(200, { min: 130, max: 130 })).toBe(true)
+    expect(goalMet(129.9, { min: 130, max: 130 })).toBe(false)
+    expect(goalMet(125, { min: 125, max: 130 })).toBe(true) // the bottom of a real range is enough
   })
 
-  it('treats a calorie range as one to land in: under the bottom misses, like over the top', () => {
-    const r = { min: 1600, max: 1900 }
-    expect(goalMet(1600, r, 'calories')).toBe(true)
-    expect(goalMet(1900, r, 'calories')).toBe(true)
-    expect(goalMet(1200, r, 'calories')).toBe(false)
-    expect(goalMet(1901, r, 'calories')).toBe(false)
-    expect(goalDirection('calories', r)).toBe('in range')
-    expect(goalLabel('calories', r)).toBe('1600–1900')
-    expect(goalStatus('calories', 1200, r)).toEqual({ text: '400 to go', bad: false, met: false })
-    expect(goalStatus('calories', 1700, r)).toEqual({ text: '200 left', bad: false, met: true })
-    expect(goalStatus('calories', 2000, r)).toEqual({ text: '100 over', bad: true, met: false })
+  it('says which way a goal points, and where a day stands in those terms', () => {
+    expect(goalDirection()).toBe('reach')
+    expect(goalLabel({ min: 30, max: 30 })).toBe('min 30')
+    expect(goalStatus(45, { min: 60, max: 60 }, 'g')).toEqual({ text: '15 g to go', met: false })
+    expect(goalStatus(150, { min: 130, max: 130 }, 'g')).toEqual({ text: 'Goal met', met: true })
+  })
+})
+
+describe('energyPlace', () => {
+  const r = { maintenance: { min: 2200, max: 2400 }, slowLoss: { min: 1800, max: 2000 }, fastLoss: { min: 1500, max: 1700 } }
+  it('says which range a day lands in, a gap between two, or past either end', () => {
+    expect(energyPlace(2300, r)).toBe('maintenance')
+    expect(energyPlace(2200, r)).toBe('maintenance')
+    expect(energyPlace(1900, r)).toBe('slowLoss')
+    expect(energyPlace(1600, r)).toBe('fastLoss')
+    expect(energyPlace(2100, r)).toBe('between')
+    expect(energyPlace(2500, r)).toBe('above')
+    expect(energyPlace(1200, r)).toBe('below')
   })
 
-  it('treats fat as a floor, like protein: at or over the goal is a hit, under is a miss', () => {
-    const r = { min: 60, max: 60 }
-    expect(goalMet(60, r, 'fat')).toBe(true)
-    expect(goalMet(80, r, 'fat')).toBe(true)
-    expect(goalMet(59.9, r, 'fat')).toBe(false)
+  it('counts an edge two ranges share toward the higher one', () => {
+    const touching = { maintenance: { min: 2450, max: 2650 }, slowLoss: { min: 2250, max: 2450 }, fastLoss: { min: 2050, max: 2250 } }
+    expect(energyPlace(2450, touching)).toBe('maintenance')
+    expect(energyPlace(2250, touching)).toBe('slowLoss')
   })
 
-  it('says which way each goal points, and where a day stands in those terms', () => {
-    const r = { min: 60, max: 60 }
-    expect(goalDirection('fat')).toBe('reach')
-    expect(goalDirection('calories')).toBe('stay under')
-    expect(goalDirection('protein')).toBe('reach')
-    expect(goalLabel('calories', { min: 0, max: 1800 })).toBe('max 1800')
-    expect(goalLabel('fiber', { min: 30, max: 30 })).toBe('min 30')
-    expect(goalStatus('calories', 1500, { min: 0, max: 1800 })).toEqual({ text: '300 left', bad: false, met: true })
-    expect(goalStatus('calories', 1900, { min: 0, max: 1800 })).toEqual({ text: '100 over', bad: true, met: false })
-    expect(goalStatus('fat', 45, r, 'g')).toEqual({ text: '15 g to go', bad: false, met: false })
-    expect(goalStatus('protein', 110, { min: 130, max: 130 }, 'g')).toEqual({ text: '20 g to go', bad: false, met: false })
-    expect(goalStatus('protein', 150, { min: 130, max: 130 }, 'g')).toEqual({ text: 'Goal met', bad: false, met: true })
+  it('names both sides of a gap', () => {
+    expect(whereIn(2100, r)).toBe('between slow fat loss and maintenance')
+    expect(whereIn(1720, r)).toBe('between fast and slow fat loss')
+    expect(whereIn(1900, r)).toBe('in the slow fat-loss range')
   })
 
-  it('treats protein and fiber as floors: at or over the bottom is a hit, under is a miss', () => {
-    expect(goalMet(130, { min: 130, max: 130 }, 'protein')).toBe(true)
-    expect(goalMet(200, { min: 130, max: 130 }, 'protein')).toBe(true)
-    expect(goalMet(129.9, { min: 130, max: 130 }, 'protein')).toBe(false)
-    expect(goalMet(125, { min: 125, max: 130 }, 'protein')).toBe(true) // the bottom of a real range is enough
-    expect(goalMet(60, { min: 30, max: 30 }, 'fiber')).toBe(true)
-    expect(goalMet(29, { min: 30, max: 30 }, 'fiber')).toBe(false)
+  it('reads as a phrase', () => {
+    expect(inPlace('slowLoss')).toBe('in the slow fat-loss range')
+    expect(inPlace('between')).toBe('between ranges')
+    expect(inPlace('above')).toBe('above maintenance')
   })
 })
 
@@ -237,11 +233,11 @@ describe('scoreDays', () => {
     missing: { calories: 0, protein: 0, fat: 0, carbs: 0, fiber: 0 },
   })
 
-  it('counts the days under the calorie cap and over each floor, and never scores carbs', () => {
-    const days = [summary({ calories: 1800, fat: 70 }), summary({ calories: 1801, fat: 50 })]
-    expect(scoreDays(days).calories).toEqual({ met: 1, of: 2 })
+  it('counts the days over each floor, and never scores calories or carbs', () => {
+    const days = [summary({ calories: 1800, fat: 70 }), summary({ calories: 3000, fat: 50 })]
     expect(scoreDays(days).fat).toEqual({ met: 1, of: 2 })
     expect('carbs' in scoreDays(days)).toBe(false)
+    expect('calories' in scoreDays(days)).toBe(false)
   })
 
   it('leaves unlogged days out of both counts', () => {

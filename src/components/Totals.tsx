@@ -1,6 +1,9 @@
-import { LABELS, OVER_IS_BAD, goalLabel, goalRangeFor, goalStatus, progress } from '../lib/nutrition.ts'
+import { useEffect, useRef, useState } from 'react'
+import { ENERGY_LABEL, ENERGY_PLACE, LABELS, energyPlace, whereIn, goalLabel, goalRangeFor, goalStatus, progress } from '../lib/nutrition.ts'
 import { fmt } from '../lib/format.ts'
-import type { DayTotals, MacroRange, NutrientKey, ResolvedGoals } from '../types.ts'
+import { api } from '../lib/api.ts'
+import { ENERGY_BANDS } from '../types.ts'
+import type { DayTotals, DayView, EnergyRanges, MacroRange, NutrientKey, ResolvedGoals } from '../types.ts'
 
 interface TotalsProps extends DayTotals {
   goals: ResolvedGoals
@@ -17,6 +20,12 @@ interface TotalsProps extends DayTotals {
   onCopyYesterday?: () => void
   /** A copy is under way: the button waits. */
   copying?: boolean
+  /** The day's week's calorie ranges (null: no BMR set). Without it, as with no BMR. */
+  energy?: DayView['energy']
+  /** The day, for asking the model for its week's ranges when they're missing. */
+  date?: string
+  /** The ranges came in: load the day again. */
+  onEnergyWritten?: () => void
 }
 
 /** The grid under the calories: the floors to reach first, then carbs, counted with no goal. */
@@ -33,11 +42,11 @@ function Partial({ count }: { count: number }) {
 }
 
 /**
- * The day against its goals. Each goal says which way it points -- "max"
- * for calories, the one to stay under, "min" for the ones to reach
- * (protein, fat, fiber) -- and the line under each bar says where the day
- * stands in those terms: so much left or over a max, so much to go to a
- * min, or met. Carbs are shown as a number, with no goal or bar.
+ * The day's totals. Calories have no goal: they're shown against the
+ * week's calorie ranges from the model (maintenance, slow and fast fat
+ * loss), with where the day stands among them -- a place, never a miss.
+ * Protein, fat and fiber are floors, with so much "to go" until "Goal
+ * met". Carbs are shown as a number, with no goal or bar.
  *
  * Alcohol is treated as a fourth macro: drinks are entered in the food log
  * like anything else, and the calorie bar colours the end of what is
@@ -45,10 +54,18 @@ function Partial({ count }: { count: number }) {
  * with a line giving the figure. Nothing is added to the total. The Alcohol
  * card's drink count is a separate tally and plays no part here.
  */
-export default function Totals({ totals, missing, goals, alcoholCalories = 0, holiday = false, onHolidayChange, onCopyYesterday, copying = false }: TotalsProps) {
+export default function Totals({ totals, missing, goals, alcoholCalories = 0, holiday = false, onHolidayChange, onCopyYesterday, copying = false, energy = null, date, onEnergyWritten }: TotalsProps) {
   const cal = totals.calories
-  const calStatus = goalStatus('calories', cal, goals.calories)
   const alcohol = Math.round(Math.min(Math.max(0, alcoholCalories), Math.max(0, cal)))
+  const ranges = energy?.ranges ?? null
+  const asking = useEnergyRanges(energy, date, onEnergyWritten)
+  const calNote = holiday
+    ? 'Holiday · not in week or month averages'
+    : ranges
+      ? cap(whereIn(cal, ranges))
+      : asking.writing ? 'Working out calorie ranges for this week\'s plan…'
+        : asking.error ? `No calorie ranges: ${asking.error}`
+          : energy === null ? 'Add your BMR in Settings for calorie ranges' : ''
 
   return (
     <section className={`totals${holiday ? ' holiday' : ''}`} aria-label="Daily totals">
@@ -57,11 +74,12 @@ export default function Totals({ totals, missing, goals, alcoholCalories = 0, ho
           <div className="cal-value">
             {fmt('calories', cal)}
             <Partial count={missing.calories} />
-            <span className="cal-goal"> / {goalLabel('calories', goals.calories)} kcal</span>
+            <span className="cal-goal"> kcal</span>
           </div>
-          <div className={`cal-left${calStatus.bad && !holiday ? ' over' : ''}`}>
-            {holiday ? 'Holiday · not in week or month averages' : calStatus.text}
-          </div>
+          {calNote && <div className="cal-left">{calNote}</div>}
+          {!holiday && !ranges && asking.error && (
+            <button type="button" className="link-btn accent" onClick={asking.retry}>Try again</button>
+          )}
         </div>
         {(onHolidayChange || onCopyYesterday) && (
           <div className="day-actions">
@@ -90,7 +108,7 @@ export default function Totals({ totals, missing, goals, alcoholCalories = 0, ho
           </div>
         )}
       </div>
-      <Bar value={cal} range={goals.calories} kind="calories" part={alcohol} partLabel="from alcohol" />
+      {ranges && <CalorieScale value={cal} ranges={ranges} part={alcohol} />}
       {alcohol > 0 && (
         <div className="cal-drinks">
           <span className="cal-drinks-key" aria-hidden="true" />
@@ -101,19 +119,19 @@ export default function Totals({ totals, missing, goals, alcoholCalories = 0, ho
       <div className="macro-grid">
         {MACROS.map((key) => {
           const range = goalRangeFor(goals, key)
-          const status = range ? goalStatus(key, totals[key], range, 'g') : null
+          const status = range ? goalStatus(totals[key], range, 'g') : null
           return (
             <div key={key} className={`macro ${key}`}>
               <div className="macro-head">
                 <span className="macro-name">{LABELS[key]}</span>
                 <span className="macro-num">
                   {fmt(key, totals[key])}<Partial count={missing[key]} />
-                  <span className="macro-goal">{range ? ` / ${goalLabel(key, range)}g` : ' g'}</span>
+                  <span className="macro-goal">{range ? ` / ${goalLabel(range)}g` : ' g'}</span>
                 </span>
               </div>
               {range && <Bar value={totals[key]} range={range} kind={key} />}
               {status
-                ? <div className={`macro-status${status.bad ? ' over' : status.met ? ' met' : ''}`}>{status.text}</div>
+                ? <div className={`macro-status${status.met ? ' met' : ''}`}>{status.text}</div>
                 : <div className="macro-status">No goal</div>}
             </div>
           )
@@ -139,10 +157,9 @@ export function Bar({ value, range, kind, part = 0, partLabel }: BarProps) {
   const partPct = pct - restPct
   // A bottom-of-range tick only means something when there is a range.
   const minPct = range.min > 0 && range.min < range.max ? Math.round(progress(range.min, range.max) * 100) : 0
-  const over = OVER_IS_BAD.has(kind) && value > range.max
   return (
     <div
-      className={`bar ${kind}${over ? ' over' : ''}`}
+      className={`bar ${kind}`}
       role="progressbar"
       aria-label={LABELS[kind]}
       aria-valuemin={0}
@@ -156,3 +173,75 @@ export function Bar({ value, range, kind, part = 0, partLabel }: BarProps) {
     </div>
   )
 }
+
+const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1)
+
+/**
+ * Ask the model for the week's calorie ranges when the day's week has none
+ * yet (a BMR set, the plan new or changed): once per day per visit, so a
+ * failure doesn't loop, then load the day again.
+ */
+function useEnergyRanges(energy: DayView['energy'], date: string | undefined, onWritten: (() => void) | undefined): { writing: boolean; error: string | null; retry: () => void } {
+  const [writing, setWriting] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const attempted = useRef<string | null>(null)
+  const write = (): void => {
+    if (!date) return
+    setWriting(true)
+    setError(null)
+    api.writeEnergy(date, date)
+      .then(() => onWritten?.(), (err: Error) => setError(err.message))
+      .finally(() => setWriting(false))
+  }
+  useEffect(() => {
+    if (!energy?.missing || !date || attempted.current === date) return
+    attempted.current = date
+    write()
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [energy?.missing, date])
+  return { writing, error, retry: write }
+}
+
+/**
+ * The day's calories against the week's ranges: the fill as it stands, with
+ * the day's drinks picked out at its end, over a strip of the three ranges
+ * on the same scale, and their names and numbers under it. The scale runs
+ * from 0 to a little past maintenance, so a day partway through reads as
+ * partway along.
+ */
+function CalorieScale({ value, ranges, part }: { value: number; ranges: EnergyRanges; part: number }) {
+  const top = Math.max(ranges.maintenance.max * 1.12, value * 1.04)
+  const at = (v: number): number => Math.min(100, Math.max(0, (v / top) * 100))
+  const n = (v: number): string => Math.round(v).toLocaleString()
+  return (
+    <div className="cal-scale">
+      <div
+        className="bar calories"
+        role="progressbar"
+        aria-label="Calories"
+        aria-valuemin={0}
+        aria-valuemax={Math.round(top)}
+        aria-valuenow={Math.round(value)}
+        aria-valuetext={`${Math.round(value)} kcal, ${ENERGY_PLACE[energyPlace(value, ranges)]}${part > 0 ? `, ${Math.round(part)} of it from alcohol` : ''}`}
+      >
+        <div className="bar-fill" style={{ width: `${at(value)}%` }} />
+        {part > 0 && <div className="bar-part" data-testid="bar-part" style={{ left: `${at(value - part)}%`, width: `${at(value) - at(value - part)}%` }} />}
+      </div>
+      <div className="cal-bands" aria-hidden="true">
+        {ENERGY_BANDS.map((b) => (
+          <span key={b} className={`cal-band ${b}`} style={{ left: `${at(ranges[b].min)}%`, width: `${at(ranges[b].max) - at(ranges[b].min)}%` }} />
+        ))}
+        <span className="cal-marker" style={{ left: `${at(value)}%` }} />
+      </div>
+      <div className="cal-band-key">
+        {[...ENERGY_BANDS].reverse().map((b) => (
+          <span key={b} className="cal-band-item">
+            <span className={`key ${b}`} aria-hidden="true" />{ENERGY_LABEL[b]}
+            <span className="nums">{n(ranges[b].min)}–{n(ranges[b].max)}</span>
+          </span>
+        ))}
+      </div>
+    </div>
+  )
+}
+

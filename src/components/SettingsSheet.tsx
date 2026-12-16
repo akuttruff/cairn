@@ -43,11 +43,9 @@ export default function SettingsSheet({ open, session, onClose, onSaved }: Setti
 }
 
 /** The number fields, as typed; each is parsed and checked on every render. */
-type NumberField = 'minCalories' | 'calories' | 'protein' | 'fat' | 'fiber' | 'water' | 'alcoholWeekly' | 'meditationMinutes' | 'dogWalks' | 'walkMiles' | 'bmr'
-const NUMBER_FIELDS: { key: NumberField; label: string; hint?: string }[] = [
-  // The grid: the calorie range, then the floors to reach every day.
-  { key: 'minCalories', label: 'Calories (kcal, min)' },
-  { key: 'calories', label: 'Calories (kcal, max)' },
+type NumberField = 'protein' | 'fat' | 'fiber' | 'water' | 'alcoholWeekly' | 'meditationMinutes' | 'dogWalks' | 'walkMiles' | 'bmr'
+const NUMBER_FIELDS: { key: NumberField; label: string; hint?: string; placeholder?: string }[] = [
+  // The grid: the floors to reach every day. Calories have no goal: the BMR below gets the model's ranges.
   { key: 'protein', label: 'Protein (g, min)' },
   { key: 'fat', label: 'Fat (g, min)' },
   { key: 'fiber', label: 'Fiber (g, min)' },
@@ -56,11 +54,11 @@ const NUMBER_FIELDS: { key: NumberField; label: string; hint?: string }[] = [
   { key: 'meditationMinutes', label: 'Meditation (minutes per day)', hint: 'Sits are 25 minutes each, so 50 is two a day.' },
   { key: 'dogWalks', label: 'Dog walks (per day)' },
   { key: 'walkMiles', label: 'Dog walk length (miles)', hint: 'What one tap logs. Walks already logged keep their length.' },
-  // Drawn on its own, under Calorie ranges, not in the run of goals above.
-  { key: 'bmr', label: 'BMR (kcal per day)' },
+  // Drawn on its own, right under the macro floors, not in the run of goals below them.
+  { key: 'bmr', label: 'BMR (kcal per day)', placeholder: 'e.g. 1500 · needed for calorie ranges' },
 ]
 /** The goals drawn in the run under the calorie grid: everything after it but the BMR. */
-const OTHER_FIELDS = NUMBER_FIELDS.slice(5).filter((f) => f.key !== 'bmr')
+const OTHER_FIELDS = NUMBER_FIELDS.slice(3).filter((f) => f.key !== 'bmr')
 const BMR_FIELD = NUMBER_FIELDS.find((f) => f.key === 'bmr')!
 
 /**
@@ -126,7 +124,7 @@ function SettingsForm({ onClose, onSaved }: { onClose: () => void; onSaved: () =
     api.goals().then((g) => {
       setGoals(g)
       setDrafts({
-        minCalories: String(g.minCalories), calories: String(g.calories), protein: String(g.protein), fat: String(g.fat), fiber: String(g.fiber), water: String(g.water), alcoholWeekly: String(g.alcoholWeekly),
+        protein: String(g.protein), fat: String(g.fat), fiber: String(g.fiber), water: String(g.water), alcoholWeekly: String(g.alcoholWeekly),
         meditationMinutes: String(g.meditationMinutes),
         dogWalks: String(g.dogWalks), walkMiles: String(g.walkMiles),
         bmr: g.bmr ? String(g.bmr) : '',
@@ -185,8 +183,6 @@ function SettingsForm({ onClose, onSaved }: { onClose: () => void; onSaved: () =
     || (key === 'dogWalks' && (!Number.isInteger(v) || v > 20)) || (key === 'walkMiles' && (v === 0 || v > 50))
     || (key === 'bmr' && v !== 0 && (v < 500 || v > 5000))
   const invalid = parsed ? NUMBER_FIELDS.filter((f) => badValue(f.key, parsed[f.key])).map((f) => f.key) : []
-  // A range's bottom can't sit above its top.
-  if (parsed && !invalid.length && parsed.minCalories! > parsed.calories!) invalid.push('minCalories')
   const formInvalid = !parsed || invalid.length > 0 || kindsInvalid || placesInvalid
 
   const save = async (): Promise<void> => {
@@ -224,7 +220,7 @@ function SettingsForm({ onClose, onSaved }: { onClose: () => void; onSaved: () =
       // Settings first: the plan is checked against the activities in force.
       if (Object.keys(changes).length) await api.setSettings(changes)
       const next: Goals = {
-        calories: parsed.calories!, minCalories: parsed.minCalories!, protein: parsed.protein!, fat: parsed.fat!, fiber: parsed.fiber!, water: parsed.water!, alcoholWeekly: parsed.alcoholWeekly!,
+        protein: parsed.protein!, fat: parsed.fat!, fiber: parsed.fiber!, water: parsed.water!, alcoholWeekly: parsed.alcoholWeekly!,
         meditationMinutes: parsed.meditationMinutes!,
         dogWalks: parsed.dogWalks!, walkMiles: parsed.walkMiles!, bmr: parsed.bmr!,
         workoutPlan: planNext,
@@ -249,6 +245,7 @@ function SettingsForm({ onClose, onSaved }: { onClose: () => void; onSaved: () =
         id={`goal-${f.key}`}
         type="text"
         inputMode="decimal"
+        placeholder={f.placeholder}
         value={drafts[f.key]}
         onChange={(e) => setDrafts({ ...drafts, [f.key]: e.target.value })}
       />
@@ -268,19 +265,20 @@ function SettingsForm({ onClose, onSaved }: { onClose: () => void; onSaved: () =
     <>
           <div className="drawer-scroll" data-vaul-no-drag>
             {!drafts && <div className="hint">Loading…</div>}
-            <div className="nutrient-fields">
-              {NUMBER_FIELDS.slice(0, 5).map(field)}
+            <div className="nutrient-fields goal-fields">
+              {NUMBER_FIELDS.slice(0, 3).map(field)}
             </div>
-            <div className="hint">The same every day. A calorie minimum of 0 makes the maximum a cap alone. Carbs are counted in Day view, with no goal.</div>
-            {OTHER_FIELDS.map(field)}
+            <div className="hint">Daily minimums, the same every day. Calories and carbs are counted with no goal: calories are read against the ranges below.</div>
 
             <h3 className="sheet-h">Calorie ranges</h3>
             {field(BMR_FIELD)}
             <div className="hint">
               From a body-composition scan or a calculator. With it, the coach&apos;s model reads each week&apos;s
               training plan and works out three daily ranges for it, to maintain, to lose fat slowly and to lose it
-              fast, and the Week and Month calorie charts draw them. A change to the plan or the BMR gets new ones.
+              fast. The day, week and month show your calories against them. A change to the plan or the BMR gets new ones.
             </div>
+
+            {OTHER_FIELDS.map(field)}
 
             <h3 className="sheet-h">Workout activities</h3>
             <div className="hint">

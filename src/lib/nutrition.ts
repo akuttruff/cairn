@@ -1,12 +1,10 @@
 import { ALCOHOL_KINDS, GOAL_NUTRIENTS, NUTRIENTS } from '../types.ts'
 import type {
-  AlcoholKind, DaySummary, DayTotals, Entry, GoalKey, Goals, Meal, MacroRange, NutrientKey, Nutrients, ResolvedGoals, Scorecard,
+  AlcoholKind, DaySummary, DayTotals, EnergyBand, EnergyPlace, EnergyRanges, Entry, GoalKey, Goals, Meal, MacroRange, NutrientKey, Nutrients, ResolvedGoals, Scorecard,
 } from '../types.ts'
 
 /** A starting point for Settings, not a fixed target: edit it to fit. */
 export const DEFAULT_GOALS: Goals = {
-  calories: 1800,
-  minCalories: 0,
   protein: 130,
   fat: 60,
   fiber: 30,
@@ -190,63 +188,70 @@ export function rangeStatus(total: number, range: MacroRange): RangeStatus {
   return 'in'
 }
 
-/**
- * Caps: the goal is to stay under them, and coming in under is a win.
- * Going past turns the bar red and costs the day its goal.
- */
-export const OVER_IS_BAD: ReadonlySet<NutrientKey> = new Set(['calories'])
+/** Which way a goal points, in words. Every goal is a floor now: protein, fat and fiber are there to reach. */
+export const goalDirection = (): string => 'reach'
 
-/** Floors: the goal is to reach them, and going over is fine. */
-export const UNDER_IS_BAD: ReadonlySet<NutrientKey> = new Set(['protein', 'fat', 'fiber'])
-
-/** Which way a nutrient's goal points, in words: "stay under" a cap, "in range" a calorie range, "reach" a floor. */
-export const goalDirection = (key: NutrientKey, range?: MacroRange | null): string =>
-  (OVER_IS_BAD.has(key) ? (range && range.min > 0 ? 'in range' : 'stay under') : 'reach')
-
-/** The goal as it reads beside a total: "max 1800", "1500–1800", "min 130". */
-export function goalLabel(key: NutrientKey, range: MacroRange): string {
-  const n = (v: number): string => String(Math.round(v * 10) / 10)
-  if (OVER_IS_BAD.has(key)) return range.min > 0 ? `${n(range.min)}–${n(range.max)}` : `max ${n(range.max)}`
-  return `min ${n(range.min)}`
+/** The goal as it reads beside a total: "min 130". */
+export function goalLabel(range: MacroRange): string {
+  return `min ${Math.round(range.min * 10) / 10}`
 }
 
-/**
- * Where a day's total stands against its goal, in words that follow the
- * goal's direction: a cap has some "left" or is "over"; a floor has some
- * "to go" until it's "Goal met". A calorie range is "to go" below its
- * bottom, then "left" up to its top. `bad` only for a cap that's been passed.
- */
-export function goalStatus(key: NutrientKey, total: number, range: MacroRange, unit = ''): { text: string; bad: boolean; met: boolean } {
-  const amount = (v: number): string => `${Math.round(v)}${unit ? ` ${unit}` : ''}`
-  if (OVER_IS_BAD.has(key)) {
-    if (total > range.max) return { text: `${amount(total - range.max)} over`, bad: true, met: false }
-    if (total < range.min) return { text: `${amount(range.min - total)} to go`, bad: false, met: false }
-    return { text: `${amount(range.max - total)} left`, bad: false, met: true }
-  }
+/** Where a day's total stands against its floor: so much "to go", until "Goal met" (going over is fine). */
+export function goalStatus(total: number, range: MacroRange, unit = ''): { text: string; met: boolean } {
   return total >= range.min
-    ? { text: 'Goal met', bad: false, met: true }
-    : { text: `${amount(range.min - total)} to go`, bad: false, met: false }
+    ? { text: 'Goal met', met: true }
+    : { text: `${Math.round(range.min - total)}${unit ? ` ${unit}` : ''} to go`, met: false }
 }
 
-/** A nutrient's target as a range, fiber included (a single number, so min = max); null for carbs, which have none. */
+/** A nutrient's floor as a range (min = max); null for calories and carbs, which have no goal. */
 export function goalRangeFor(goals: ResolvedGoals, key: NutrientKey): MacroRange | null {
-  if (key === 'carbs') return null
+  if (key === 'carbs' || key === 'calories') return null
   return key === 'fiber' ? { min: goals.fiber, max: goals.fiber } : goals[key]
 }
 
-/** Whether a nutrient has a goal at all. */
-export const hasGoal = (key: NutrientKey): key is GoalKey => key !== 'carbs'
+/** Whether a nutrient has a goal at all: calories and carbs are counted, not judged. */
+export const hasGoal = (key: NutrientKey): key is GoalKey => (GOAL_NUTRIENTS as readonly string[]).includes(key)
+
+/** Whether a day's total reached its floor. Exactly on the line counts; over is fine. */
+export function goalMet(total: number, range: MacroRange): boolean {
+  return total >= range.min
+}
 
 /**
- * Whether a day's total hit its goal. Calories are met within their range
- * (at or under the cap, when there's no minimum); protein, fat and fiber at
- * or over their floors (going over is fine). Exactly on the line counts.
+ * Where a day's calories land among the model's ranges (see EnergyRanges):
+ * in one of them, in a gap between two, over maintenance, or under fast loss.
+ * Where two ranges touch, the edge counts toward the higher one.
  */
-export function goalMet(total: number, range: MacroRange, kind: NutrientKey): boolean {
-  if (OVER_IS_BAD.has(kind) && (total > range.max || total < range.min)) return false
-  if (UNDER_IS_BAD.has(kind) && total < range.min) return false
-  return true
+export function energyPlace(kcal: number, r: Pick<EnergyRanges, EnergyBand>): EnergyPlace {
+  if (kcal > r.maintenance.max) return 'above'
+  if (kcal >= r.maintenance.min) return 'maintenance'
+  if (kcal >= r.slowLoss.min && kcal <= r.slowLoss.max) return 'slowLoss'
+  if (kcal >= r.fastLoss.min && kcal <= r.fastLoss.max) return 'fastLoss'
+  return kcal < r.fastLoss.min ? 'below' : 'between'
 }
+
+/** Each place in words, after "in" or on its own: "the slow fat-loss range". */
+export const ENERGY_PLACE: Record<EnergyPlace, string> = {
+  maintenance: 'maintenance range', slowLoss: 'slow fat-loss range', fastLoss: 'fast fat-loss range',
+  between: 'between ranges', above: 'above maintenance', below: 'below fast fat loss',
+}
+/** A place as a phrase: "in the slow fat-loss range", "between ranges", "above maintenance". */
+export const inPlace = (place: EnergyPlace): string =>
+  (place === 'between' || place === 'above' || place === 'below' ? ENERGY_PLACE[place] : `in the ${ENERGY_PLACE[place]}`)
+
+/**
+ * Where a figure lands among the ranges, as a phrase that names a gap's two
+ * sides: "in the slow fat-loss range", "between fast and slow fat loss",
+ * "above maintenance".
+ */
+export function whereIn(kcal: number, r: Pick<EnergyRanges, EnergyBand>): string {
+  const place = energyPlace(kcal, r)
+  if (place !== 'between') return inPlace(place)
+  return kcal > r.slowLoss.max ? 'between slow fat loss and maintenance' : 'between fast and slow fat loss'
+}
+
+/** The ranges' own names, for keys and labels. */
+export const ENERGY_LABEL: Record<EnergyBand, string> = { maintenance: 'Maintenance', slowLoss: 'Slow fat loss', fastLoss: 'Fast fat loss' }
 
 /**
  * Per nutrient, how many of the logged days met that day's own goal. Days
@@ -258,7 +263,7 @@ export function scoreDays(days: DaySummary[]): Scorecard {
   const out = {} as Scorecard
   for (const key of GOAL_NUTRIENTS) {
     out[key] = {
-      met: logged.filter((d) => goalMet(d.totals[key], goalRangeFor(d.goals, key)!, key)).length,
+      met: logged.filter((d) => goalMet(d.totals[key], goalRangeFor(d.goals, key)!)).length,
       of: logged.length,
     }
   }
@@ -324,7 +329,7 @@ export function streakThrough<T extends { date: string }>(days: T[], logged: (d:
 export function resolveGoals(goals: Goals): ResolvedGoals {
   const exact = (n: number): MacroRange => ({ min: n, max: n })
   return {
-    calories: { min: Math.min(goals.minCalories ?? 0, goals.calories), max: goals.calories }, protein: exact(goals.protein), fat: exact(goals.fat),
+    protein: exact(goals.protein), fat: exact(goals.fat),
     fiber: goals.fiber, water: goals.water, alcoholWeekly: goals.alcoholWeekly,
     meditationMinutes: goals.meditationMinutes,
     dogWalks: goals.dogWalks, walkMiles: goals.walkMiles,

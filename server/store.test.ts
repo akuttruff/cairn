@@ -232,7 +232,6 @@ describe('foods', () => {
     const day = store.getDay(DAY)
     expect(day.alcohol).toMatchObject({ drinks: 2, calories: 225 })
     expect(day.totals.calories).toBe(105) // food only
-    expect(day.goals.calories).toEqual({ min: 0, max: 1800 }) // and the goal is untouched (1700 + the 100 buffer)
   })
 
   it('does not snapshot a saved food into history', () => {
@@ -267,23 +266,23 @@ describe('goals and settings', () => {
   })
 
   it('updates only the goals given, leaving the rest as they were', () => {
-    store.setGoals({ fiber: 40, calories: 1950 })
+    store.setGoals({ fiber: 40, bmr: 1500 })
     const goals = store.getGoals()
-    expect(goals).toMatchObject({ fiber: 40, calories: 1950, protein: DEFAULT_GOALS.protein, fat: DEFAULT_GOALS.fat })
+    expect(goals).toMatchObject({ fiber: 40, bmr: 1500, protein: DEFAULT_GOALS.protein, fat: DEFAULT_GOALS.fat })
     expect(new Store({ dir }).getGoals()).toEqual(goals)
   })
 
   it('refuses a nonsense goal', () => {
     expect(() => store.setGoals({ fiber: -1 })).toThrow(ValidationError)
     expect(() => store.setGoals({ protein: 'lots' as unknown as number })).toThrow(ValidationError)
-    expect(() => store.setGoals({ calories: Number.NaN })).toThrow(ValidationError)
-    expect(() => store.setGoals({ minCalories: 2000, calories: 1800 })).toThrow(/at or below the maximum/)
+    expect(() => store.setGoals({ bmr: Number.NaN })).toThrow(ValidationError)
   })
 
-  it('keeps a calorie range, and judges a day short of its bottom as a miss', () => {
-    store.setGoals({ minCalories: 1500, calories: 1900 })
-    expect(new Store({ dir }).getGoals()).toMatchObject({ minCalories: 1500, calories: 1900 })
-    expect(store.getDay('2026-10-01').goals.calories).toEqual({ min: 1500, max: 1900 })
+  it('has no calorie goal: a calorie figure sent along is ignored, and the day judges none', () => {
+    store.setGoals({ calories: 1900, protein: 140 } as never)
+    expect(store.getGoals()).not.toHaveProperty('calories')
+    expect(store.getGoals().protein).toBe(140)
+    expect(store.getDay('2026-10-01').goals).not.toHaveProperty('calories')
   })
 
   it('never exposes the USDA key', () => {
@@ -928,21 +927,15 @@ describe('meditation', () => {
     expect(() => store.addMeditation({ date: DAY, minutes: 0 })).toThrow(/positive number/)
   })
 
-  it('caps calories at the goal set, and starts an older database at its rest-day number', () => {
-    expect(store.getDay(DAY).goals.calories.max).toBe(DEFAULT_GOALS.calories)
-    store.setGoals({ calories: 2000 })
-    expect(store.getDay(DAY).goals.calories.max).toBe(2000)
-    expect(() => store.setGoals({ calories: -10 })).toThrow(ValidationError)
-    // Before version 22 the cap was what the macros added up to, plus the buffer.
+  it('opens an older database that still has the calorie goal columns, and leaves them unread', () => {
     const db = openRaw()
     try {
-      db.exec('ALTER TABLE goals DROP COLUMN max_calories')
-      db.exec('UPDATE goals SET base_protein = 120, base_fat = 50, base_carbs = 175, calorie_buffer = 300')
+      db.exec('ALTER TABLE goals DROP COLUMN bmr')
       db.exec('PRAGMA user_version = 21')
     } finally {
       db.close()
     }
-    expect(new Store({ dir }).getGoals()).toMatchObject({ calories: 1930, protein: 120, fat: 50 }) // 480 + 700 + 450 + 300
+    expect(new Store({ dir }).getGoals()).toMatchObject({ bmr: 0, protein: DEFAULT_GOALS.protein })
   })
 
   it('takes its goal, and the default weekly workout plan, from Settings', () => {
@@ -1267,22 +1260,21 @@ describe('ranges', () => {
     // The drinks' calories are reported for the range, but stay out of the food totals and goals.
     expect(range.alcohol.calories).toBe(275)
     expect(range.totals.calories).toBe(0)
-    expect(range.days[0]!.goals.calories.max).toBe(1800)
   })
 
   it('carries the current goals along, same as a day view', () => {
-    store.setGoals({ calories: 1500, protein: 140, fat: 45 })
-    expect(store.getRange(D1, D3).goals).toMatchObject({ calories: { max: 1500 }, protein: { min: 140 }, fat: { min: 45 } })
+    store.setGoals({ protein: 140, fat: 45 })
+    expect(store.getRange(D1, D3).goals).toMatchObject({ protein: { min: 140 }, fat: { min: 45 } })
   })
 
   it('scores each logged day against the goals, carbs left out', () => {
-    // A target a banana can nearly meet: at most 233 kcal, at least 1 g protein and 1 g fat.
-    store.setGoals({ calories: 233, protein: 1, fat: 1 })
+    // A target a banana can nearly meet: at least 1 g protein and 1 g fat. Calories have no goal to score.
+    store.setGoals({ protein: 1, fat: 1 })
     store.addEntry(banana({ date: D1 })) // 118 g: 105 kcal, 1.3 g protein, 26.9 g carbs, 0.4 g fat, 3.1 g fiber
     const range = store.getRange(D1, D3)
-    // Only D1 was logged: it met everything but the floors a banana can't reach -- fat (0.4 of 1 g) and fiber (3.1 of 30 g).
+    // Only D1 was logged: it met protein, but not the floors a banana can't reach -- fat (0.4 of 1 g) and fiber (3.1 of 30 g).
     expect(range.scorecard).toEqual({
-      calories: { met: 1, of: 1 }, protein: { met: 1, of: 1 }, fat: { met: 0, of: 1 }, fiber: { met: 0, of: 1 },
+      protein: { met: 1, of: 1 }, fat: { met: 0, of: 1 }, fiber: { met: 0, of: 1 },
     })
     expect(range.averages.carbs).toBe(26.9)
   })

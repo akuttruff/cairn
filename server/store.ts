@@ -4,12 +4,12 @@ import { randomUUID } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { ALCOHOL_KINDS, APP_ICONS, BODY_METRICS, CHARTABLE, DRINKS, MEALS, NUTRIENTS } from '../src/types.ts'
 import type {
-  AlcoholKind, AlcoholLog, DayCopy, DaySummary, DayView, Drink, EnergyRanges, Entry, Food, Goals,
+  AlcoholKind, AlcoholLog, DayCopy, DaySummary, DayView, Drink, EnergyBand, EnergyRanges, Entry, Food, Goals,
   Meal, MealPreset, MealPresetItem, MeditationLog, DogWalkLog, NewEntry, Nutrients, NutrientKey, PublicSettings,
   RangeView, Settings, WaterLog, WorkoutKind, WorkoutLog, WorkoutPlan,
 } from '../src/types.ts'
 import {
-  addDays, alcoholCalories, DEFAULT_GOALS, daysBetween, isDateString, localDate, mondayOf, resolveGoals, round1, scale,
+  addDays, alcoholCalories, DEFAULT_GOALS, daysBetween, energyPlace, isDateString, localDate, mondayOf, resolveGoals, round1, scale,
   scoreDays, scoreDogWalks, scoreMeditation, scoreWater, streakThrough, sumDay,
 } from '../src/lib/nutrition.ts'
 import { energyFingerprint } from './energy.ts'
@@ -202,7 +202,7 @@ export class Store {
       m.count++
       m.calories += e.nutrients.calories ?? 0
     }
-    return { date, entries, goals, holiday, water, alcohol, workouts, meditation, dog, body, yesterday, ...sumDay(entries) }
+    return { date, entries, goals, holiday, water, alcohol, workouts, meditation, dog, body, energy: this.energyFor(date), yesterday, ...sumDay(entries) }
   }
 
   /**
@@ -971,6 +971,14 @@ export class Store {
     }
   }
 
+  /** A day's week's calorie ranges, for Day view; null with no BMR. */
+  energyFor(date: string): DayView['energy'] {
+    const bmr = this.getGoals().bmr
+    if (!(bmr > 0)) return null
+    const ranges = this.getEnergy(energyFingerprint(this.energyWeek(mondayOf(date), bmr)))
+    return { ranges, missing: !ranges }
+  }
+
   getEnergy(fingerprint: string): EnergyRanges | null {
     const row = this.stmts.selectEnergy.get(fingerprint) as { body: string; model: string; at: number } | undefined
     if (!row) return null
@@ -1083,9 +1091,6 @@ export class Store {
   /** Change any of the goals; fields left out stay as they were. */
   setGoals(input: Partial<Goals>): Goals {
     const next = this.getGoals()
-    if (input.calories !== undefined) next.calories = cleanGoalNumber(input.calories, 'calories', 10000)
-    if (input.minCalories !== undefined) next.minCalories = cleanGoalNumber(input.minCalories, 'minCalories', 10000)
-    if (next.minCalories > next.calories) throw new ValidationError('the calorie minimum must be at or below the maximum')
     if (input.protein !== undefined) next.protein = cleanGoalNumber(input.protein, 'protein')
     if (input.fat !== undefined) next.fat = cleanGoalNumber(input.fat, 'fat')
     if (input.fiber !== undefined) next.fiber = cleanGoalNumber(input.fiber, 'fiber', 1000)
@@ -1181,12 +1186,6 @@ export function energyBand(days: Pick<DaySummary, 'energy' | 'totals'>[]): NonNu
   const counted = days.filter((d) => d.energy)
   if (!counted.length) return null
   const mean = (f: (d: (typeof counted)[number]) => number): number => counted.reduce((s, d) => s + f(d), 0) / counted.length
-  const intake = mean((d) => d.totals.calories)
-  const r = (band: 'maintenance' | 'slowLoss' | 'fastLoss') => ({ min: mean((d) => d.energy![band].min), max: mean((d) => d.energy![band].max) })
-  const m = r('maintenance'), slow = r('slowLoss'), fast = r('fastLoss')
-  if (intake > m.max) return 'above'
-  if (intake >= m.min) return 'maintenance'
-  if (intake >= slow.min && intake <= slow.max) return 'slowLoss'
-  if (intake >= fast.min && intake <= fast.max) return 'fastLoss'
-  return intake < fast.min ? 'below' : 'between'
+  const r = (band: EnergyBand) => ({ min: mean((d) => d.energy![band].min), max: mean((d) => d.energy![band].max) })
+  return energyPlace(mean((d) => d.totals.calories), { maintenance: r('maintenance'), slowLoss: r('slowLoss'), fastLoss: r('fastLoss') })
 }

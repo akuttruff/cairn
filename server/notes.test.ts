@@ -5,7 +5,7 @@ import type { RangeView, Settings } from '../src/types.ts'
 
 const ZERO = { calories: 0, protein: 0, fat: 0, carbs: 0, fiber: 0 }
 const GOALS = {
-  calories: { min: 0, max: 1850 }, protein: { min: 130, max: 130 }, fat: { min: 50, max: 50 },
+  protein: { min: 130, max: 130 }, fat: { min: 50, max: 50 },
   fiber: 25, water: 96, alcoholWeekly: 7, meditationMinutes: 10, dogWalks: 2, walkMiles: 1,
 } as RangeView['goals']
 const PLAN = { wod: 2, weightlifting: 2, run: 0, cycling: 0, yoga: 0, pilates: 0 }
@@ -38,10 +38,20 @@ describe('notes on a week or month', () => {
     const input = notesInput(week(), '2026-10-20')
     expect(input).toMatch(/^Week: 2026-10-05 to 2026-10-11\. Logged 3 of 7 days/)
     expect(input).toMatch(/This week is over/)
-    expect(input).toMatch(/calories max 1850, protein min 130 g, fat min 50 g, fiber min 25 g \(carbs are counted but have no goal\)/)
-    expect(input).toMatch(/Goal days met: calories 3\/3, protein 0\/3/)
+    expect(input).toMatch(/Daily goals: protein min 130 g, fat min 50 g, fiber min 25 g \(carbs are counted but have no goal\)/)
+    expect(input).toMatch(/Calories have no goal: describe them, but never call a day's calories a miss\./)
+    expect(input).toMatch(/Goal days met: protein 0\/3/)
     expect(input).toMatch(/2026-10-05: 1800\/120\/55\/150\/22/)
     expect(input).toMatch(/2026-10-11: nothing logged/)
+  })
+
+  it('gives the model the calorie ranges, and where the average day lands among them', () => {
+    const energy = {
+      maintenance: { min: 2200, max: 2400 }, slowLoss: { min: 1800, max: 2000 }, fastLoss: { min: 1500, max: 1700 }, note: '', model: 'm', at: 1,
+    }
+    const w = week()
+    const input = notesInput({ ...w, days: w.days.map((d) => ({ ...d, energy })), energy: { missing: [], band: 'slowLoss' } }, '2026-10-20')
+    expect(input).toMatch(/maintenance 2200-2400, slow fat loss 1800-2000, fast fat loss 1500-1700\. Say which range days land in; never call a day's calories a miss\. The average day so far is in the slow fat-loss range\./)
   })
 
   it('marks the days still ahead, and says the weekly targets are not final yet', () => {

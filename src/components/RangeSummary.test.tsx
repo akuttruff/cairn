@@ -7,7 +7,7 @@ import RangeSummary from './RangeSummary'
 const TODAY = new Date().toISOString().slice(0, 10)
 const RANGE = (n: number): { min: number; max: number } => ({ min: n, max: n })
 const GOALS: ResolvedGoals = {
-  calories: RANGE(2000), protein: RANGE(150), fat: RANGE(65), fiber: 30,
+  protein: RANGE(150), fat: RANGE(65), fiber: 30,
   water: 96, alcoholWeekly: 7, meditationMinutes: 10, dogWalks: 2, walkMiles: 1,
 }
 
@@ -39,7 +39,7 @@ function makeRangeView(
     start,
     end,
     goals: GOALS,
-    scorecard: { calories: { met: 0, of: 0 }, protein: { met: 0, of: 0 }, fat: { met: 0, of: 0 }, fiber: { met: 0, of: 0 } },
+    scorecard: { protein: { met: 0, of: 0 }, fat: { met: 0, of: 0 }, fiber: { met: 0, of: 0 } },
     charts: ['calories', 'protein', 'fiber', 'water'],
     totalDays: daysCount,
     loggedDays: 0,
@@ -66,7 +66,7 @@ function makeRangeView(
       dogWalks: 0,
       dogMiles: 0,
       energy: null,
-      goals: { calories: RANGE(2000), protein: RANGE(150), fat: RANGE(65), fiber: 30, water: 96, alcoholWeekly: 7, meditationMinutes: 10, dogWalks: 2, walkMiles: 1 },
+      goals: { protein: RANGE(150), fat: RANGE(65), fiber: 30, water: 96, alcoholWeekly: 7, meditationMinutes: 10, dogWalks: 2, walkMiles: 1 },
       totals: ZERO,
       missing: ZERO,
     })),
@@ -298,11 +298,14 @@ describe('RangeSummary calorie ranges', () => {
       energy: { missing: [], band: 'slowLoss' },
     }
     const { container } = render(<RangeSummary view={view} onSelectDay={onSelectDay} />)
-    expect(container.querySelectorAll('.calories rect.range-energy.slowLoss')).toHaveLength(7)
+    // One band per range for the week: its days share them.
+    expect(container.querySelectorAll('.calories rect.range-energy.slowLoss')).toHaveLength(1)
+    // A day says where it landed, not whether it met a goal.
+    expect(screen.getAllByRole('button', { name: /in the (maintenance|slow fat-loss|fast fat-loss) range|between ranges|above maintenance|below fast fat loss|nothing logged/ }).length).toBeGreaterThan(0)
     expect(container.querySelectorAll('.protein .range-energy')).toHaveLength(0)
-    expect(screen.getByText(/Maintenance 2,200–2,400/)).toBeInTheDocument()
-    expect(screen.getByText(/Slow fat loss 1,800–2,000/)).toBeInTheDocument()
-    expect(screen.getByText(/Fast fat loss 1,500–1,700/)).toBeInTheDocument()
+    // The key runs lowest first, like the scale: fast fat loss, slow, maintenance.
+    const items = [...document.querySelectorAll('.range-energy-item')].map((el) => el.textContent)
+    expect(items).toEqual(['Fast fat loss1,500–1,700', 'Slow fat loss1,800–2,000', 'Maintenance2,200–2,400'])
     expect(screen.getByText('Averaging 1,900 kcal: in the slow fat-loss range.')).toBeInTheDocument()
     expect(screen.getByText(/Five sessions, mostly lifting/)).toBeInTheDocument()
   })

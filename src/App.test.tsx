@@ -16,7 +16,7 @@ vi.mock('./lib/image.ts', () => ({ shrinkImage: vi.fn<() => Promise<string>>(asy
 const TODAY = localDate()
 const RANGE = (n: number): { min: number; max: number } => ({ min: n, max: n })
 const GOALS = {
-  calories: { min: 0, max: 2000 }, protein: RANGE(150), fat: RANGE(65),
+  protein: RANGE(150), fat: RANGE(65),
   fiber: 30, water: 96, alcoholWeekly: 7, meditationMinutes: 10, dogWalks: 2, walkMiles: 1,
 }
 /** Lifting 2, yoga 4, pilates 1, WOD 2 a week -- 9 sessions. */
@@ -29,7 +29,7 @@ const WORKOUTS_DAY = {
 }
 /** What Settings edits and /api/goals returns -- separate shape from GOALS above (a resolved, per-day view). */
 const STORED_GOALS: Goals = {
-  calories: 1800, minCalories: 0, protein: 130, fat: 60, fiber: 30, water: 72, alcoholWeekly: 7, meditationMinutes: 10, dogWalks: 2, walkMiles: 1, bmr: 0, workoutPlan: PLAN,
+  protein: 130, fat: 60, fiber: 30, water: 72, alcoholWeekly: 7, meditationMinutes: 10, dogWalks: 2, walkMiles: 1, bmr: 0, workoutPlan: PLAN,
 }
 /** A range day's workout and meditation fields, with nothing logged. */
 const DAY_ACTIVITY = { holiday: false, workouts: 0, workoutMinutes: 0, meditationMinutes: 0, dogWalks: 0, dogMiles: 0, energy: null }
@@ -47,7 +47,7 @@ const entry = (over: Partial<Entry> = {}): Entry => ({
 })
 
 const day = (entries: Entry[], over: Partial<DayView> = {}): DayView => ({
-  date: TODAY, entries, goals: GOALS, holiday: false,
+  date: TODAY, entries, goals: GOALS, holiday: false, energy: null,
   totals: { calories: 190, protein: 6.5, fat: 3.4, carbs: 33, fiber: 5 },
   missing: { calories: 0, protein: 0, fat: 0, carbs: 0, fiber: 0 },
   water: { ounces: 0, goal: 72, tea: 0, lastLogId: null },
@@ -62,7 +62,7 @@ const day = (entries: Entry[], over: Partial<DayView> = {}): DayView => ({
 const ZERO = { calories: 0, protein: 0, fat: 0, carbs: 0, fiber: 0 }
 
 /** A week starting `start` (default: the Monday on or before today), mostly untouched. */
-const NO_SCORE = { calories: { met: 0, of: 0 }, protein: { met: 0, of: 0 }, fat: { met: 0, of: 0 }, fiber: { met: 0, of: 0 } }
+const NO_SCORE = { protein: { met: 0, of: 0 }, fat: { met: 0, of: 0 }, fiber: { met: 0, of: 0 } }
 
 const range = (over: Partial<RangeView> = {}, start = mondayOf(TODAY)): RangeView => ({
   start, end: addDays(start, 6), goals: GOALS, scorecard: NO_SCORE, charts: ['calories', 'protein', 'fiber', 'water'], totalDays: 7, loggedDays: 0, averagedDays: 7, holidayDays: 0,
@@ -118,7 +118,8 @@ describe('App', () => {
     render(<App />)
     expect(await screen.findByText('Oats')).toBeInTheDocument()
     expect(within(screen.getByRole('region', { name: 'Daily totals' })).getByText('190')).toBeInTheDocument()
-    expect(screen.getByText('1810 left')).toBeInTheDocument() // calories are a max: so much left, not "to go"
+    // Calories have no goal to be under or over.
+    expect(within(screen.getByRole('region', { name: 'Daily totals' })).queryByText(/ left| over/)).not.toBeInTheDocument()
     expect(within(screen.getByRole('region', { name: 'Breakfast' })).getByText('Oats')).toBeInTheDocument()
     expect(screen.getByRole('progressbar', { name: 'Fiber' })).toHaveAttribute('aria-valuenow', '5')
   })
@@ -256,17 +257,16 @@ describe('App', () => {
     expect(await screen.findByTitle('1 item missing this value')).toBeInTheDocument()
   })
 
-  it('flags going over only on calories, the max; protein, fat and fiber are mins, and carbs have no goal', async () => {
+  it('judges protein, fat and fiber as floors, and neither calories nor carbs', async () => {
     stubApi({ [`GET /api/day/${TODAY}`]: day([], { totals: { calories: 2100, protein: 200, fat: 100, carbs: 250, fiber: 45 } }) })
     render(<App />)
     await screen.findByText('Today')
-    expect(screen.getByRole('progressbar', { name: 'Calories' })).toHaveClass('over')
     expect(screen.queryByRole('progressbar', { name: 'Carbs' })).not.toBeInTheDocument()
     expect(screen.getByRole('progressbar', { name: 'Fat' })).not.toHaveClass('over')
     expect(screen.getByRole('progressbar', { name: 'Protein' })).not.toHaveClass('over')
     expect(screen.getByRole('progressbar', { name: 'Fiber' })).not.toHaveClass('over')
     // Each goal says which way it points, and the line under it says where the day stands.
-    expect(screen.getByText('100 over')).toBeInTheDocument() // calories 2100 against 2000
+    expect(screen.queryByText(/over/)).not.toBeInTheDocument()
     expect(screen.getByText('No goal')).toBeInTheDocument() // carbs
     expect(screen.getByText('/ min 65g')).toBeInTheDocument()
     expect(screen.getByText('/ min 150g')).toBeInTheDocument()
@@ -281,10 +281,11 @@ describe('App', () => {
     expect(screen.getByText('45 g to go')).toBeInTheDocument() // fat 20 of a 65 min
   })
 
-  it('says how far over the calorie goal the day is', async () => {
-    stubApi({ [`GET /api/day/${TODAY}`]: day([], { totals: { calories: 2150, protein: 0, fat: 0, carbs: 0, fiber: 0 } }) })
+  it('never calls a day over on calories, however high', async () => {
+    stubApi({ [`GET /api/day/${TODAY}`]: day([], { totals: { calories: 4150, protein: 0, fat: 0, carbs: 0, fiber: 0 } }) })
     render(<App />)
-    expect(await screen.findByText('150 over')).toBeInTheDocument()
+    expect(await screen.findByText('4150')).toBeInTheDocument()
+    expect(screen.queryByText(/over/)).not.toBeInTheDocument()
   })
 
   it('moves between days', async () => {
@@ -1147,6 +1148,30 @@ describe('App', () => {
   })
 
 
+  it('takes a BMR in Settings, right under the calorie goals, and saves it', async () => {
+    const user = userEvent.setup()
+    const calls = stubApi({
+      [`GET /api/day/${TODAY}`]: day([]),
+      'GET /api/targets': STORED_GOALS,
+      'PUT /api/targets': { ...STORED_GOALS, bmr: 1500 },
+    })
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: 'Settings' }))
+    const bmr = await screen.findByLabelText('BMR (kcal per day)')
+    expect(bmr).toHaveValue('')
+    expect(bmr).toHaveAttribute('placeholder', expect.stringMatching(/1500/))
+    // Before the rest of the goals: the first field after the calorie grid.
+    const water = screen.getByLabelText('Water (oz)')
+    expect(bmr.compareDocumentPosition(water) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    await user.type(bmr, '300')
+    expect(screen.getByText('500 to 5,000 kcal, or leave it blank.')).toBeInTheDocument()
+    await user.clear(bmr)
+    await user.type(bmr, '1500')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(calls.some((c) => c.method === 'PUT' && c.url === '/api/targets')).toBe(true))
+    expect(calls.find((c) => c.method === 'PUT' && c.url === '/api/targets')!.body).toMatchObject({ bmr: 1500 })
+  })
+
   it('edits the fiber goal in Settings, alongside the macros', async () => {
     const user = userEvent.setup()
     const calls = stubApi({
@@ -1166,38 +1191,48 @@ describe('App', () => {
     expect(calls.find((c) => c.method === 'PUT' && c.url === '/api/targets')!.body).toMatchObject({ fiber: 35 })
   })
 
-  it('edits the calorie cap in Settings, with no buffer or training-day carbs to set', async () => {
+  it('has no calorie goal in Settings: the floors, and a BMR for the calorie ranges', async () => {
     const user = userEvent.setup()
-    const calls = stubApi({
-      [`GET /api/day/${TODAY}`]: day([]),
-      'GET /api/targets': STORED_GOALS,
-      'PUT /api/targets': { ...STORED_GOALS, calories: 1950 },
-    })
+    stubApi({ [`GET /api/day/${TODAY}`]: day([]), 'GET /api/targets': STORED_GOALS })
     render(<App />)
     await user.click(await screen.findByRole('button', { name: 'Settings' }))
-    const field = await screen.findByLabelText('Calories (kcal, max)')
-    expect(field).toHaveValue('1800')
+    expect(await screen.findByLabelText('Protein (g, min)')).toHaveValue('130')
+    expect(screen.getByLabelText('BMR (kcal per day)')).toBeInTheDocument()
+    expect(screen.queryByLabelText(/Calories \(kcal/)).not.toBeInTheDocument()
     expect(screen.queryByLabelText(/Calorie buffer|Carbs \(g|Extra carbs/)).not.toBeInTheDocument()
-    await user.clear(field)
-    await user.type(field, '1950')
-    const min = screen.getByLabelText('Calories (kcal, min)')
-    expect(min).toHaveValue('0')
-    // A bottom above the top can't be saved.
-    await user.clear(min)
-    await user.type(min, '2000')
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
-    await user.clear(min)
-    await user.type(min, '1600')
-    await user.click(screen.getByRole('button', { name: 'Save' }))
-    await waitFor(() => expect(calls.some((c) => c.method === 'PUT' && c.url === '/api/targets')).toBe(true))
-    expect(calls.find((c) => c.method === 'PUT' && c.url === '/api/targets')!.body).toMatchObject({ calories: 1950, minCalories: 1600, protein: 130, fat: 60, fiber: 30 })
   })
 
-  it('shows calories against a range: so much to go below it, and the range beside the total', async () => {
-    stubApi({ [`GET /api/day/${TODAY}`]: day([], { goals: { ...GOALS, calories: { min: 1600, max: 1900 } } }) })
+  it('shows calories against the week\'s ranges, never as over a goal', async () => {
+    const ranges = {
+      maintenance: { min: 2200, max: 2400 }, slowLoss: { min: 1800, max: 2000 }, fastLoss: { min: 1500, max: 1700 }, note: '', model: 'm', at: 1,
+    }
+    stubApi({ [`GET /api/day/${TODAY}`]: day([], { totals: { calories: 2350, protein: 150, fat: 70, carbs: 200, fiber: 30 }, energy: { ranges, missing: false } }) })
     render(<App />)
-    expect(await screen.findByText(/1600–1900 kcal/)).toBeInTheDocument()
-    expect(screen.getByText('1410 to go')).toBeInTheDocument()
+    expect(await screen.findByText('In the maintenance range')).toBeInTheDocument()
+    const slow = screen.getByText('1,800–2,000').closest('.cal-band-item')!
+    expect(slow).toHaveTextContent('Slow fat loss1,800–2,000')
+    expect(screen.getByRole('progressbar', { name: 'Calories' })).toHaveAttribute('aria-valuetext', '2350 kcal, maintenance range')
+    expect(screen.queryByText(/over/)).not.toBeInTheDocument()
+  })
+
+  it('asks for the calorie ranges when the week has none yet, then shows them', async () => {
+    const ranges = {
+      maintenance: { min: 2200, max: 2400 }, slowLoss: { min: 1800, max: 2000 }, fastLoss: { min: 1500, max: 1700 }, note: '', model: 'm', at: 1,
+    }
+    let written = false
+    const calls = stubApi({
+      [`GET /api/day/${TODAY}`]: () => day([], { energy: written ? { ranges, missing: false } : { ranges: null, missing: true } }),
+      'POST /api/energy': () => { written = true; return range() },
+    })
+    render(<App />)
+    expect((await screen.findByText('1,500–1,700')).closest('.cal-band-item')).toHaveTextContent('Fast fat loss')
+    expect(calls.find((c) => c.method === 'POST' && c.url === '/api/energy')!.body).toEqual({ start: TODAY, end: TODAY })
+  })
+
+  it('says to add a BMR when there is none', async () => {
+    stubApi({ [`GET /api/day/${TODAY}`]: day([]) })
+    render(<App />)
+    expect(await screen.findByText('Add your BMR in Settings for calorie ranges')).toBeInTheDocument()
   })
 
   it('sets up the workout activities in Settings: rename one, add one, remove one', async () => {
@@ -1347,18 +1382,22 @@ describe('App', () => {
   it('shows how much of the logged calories came from alcohol, as part of the calorie bar', async () => {
     const wine = entry({ id: 'w1', meal: 'dinner', name: 'Alcoholic beverage, wine, table, white', nutrients: { calories: 241, protein: 0.2, fat: 0, carbs: 7.6, fiber: 0 } })
     stubApi({
-      [`GET /api/day/${TODAY}`]: day([entry(), wine], { totals: { calories: 1200, protein: 0, fat: 0, carbs: 0, fiber: 0 } }),
+      [`GET /api/day/${TODAY}`]: day([entry(), wine], {
+        totals: { calories: 1200, protein: 0, fat: 0, carbs: 0, fiber: 0 },
+        energy: { ranges: { maintenance: { min: 2200, max: 2500 }, slowLoss: { min: 1800, max: 2000 }, fastLoss: { min: 1500, max: 1700 }, note: '', model: 'm', at: 1 }, missing: false },
+      }),
     })
     render(<App />)
     const card = await screen.findByRole('region', { name: 'Daily totals' })
     expect(within(card).getByText('1200')).toBeInTheDocument() // the total is what was logged, nothing added
-    expect(within(card).getByText('800 left')).toBeInTheDocument()
     expect(within(card).getByText('210 kcal from alcohol')).toBeInTheDocument() // 241 less the wine's carbs and protein
     const bar = within(card).getByRole('progressbar', { name: 'Calories' })
     expect(bar).toHaveAttribute('aria-valuenow', '1200')
-    expect(bar).toHaveAttribute('aria-valuetext', '1200, 210 of it from alcohol')
-    // 1200 of 2000 fills 60%. The alcohol is the last 210 of that: from 990 (50%) to the end of the fill.
-    expect(within(bar).getByTestId('bar-part')).toHaveStyle({ left: '50%', width: '10%' })
+    expect(bar).toHaveAttribute('aria-valuetext', '1200 kcal, below fast fat loss, 210 of it from alcohol')
+    // The scale runs to 2800 (12% past maintenance's top): the alcohol is the last 210 of the fill, from 990 to 1200.
+    const part = within(bar).getByTestId('bar-part')
+    expect(parseFloat(part.style.left)).toBeCloseTo((990 / 2800) * 100, 1)
+    expect(parseFloat(part.style.width)).toBeCloseTo((210 / 2800) * 100, 1)
   })
 
   it('takes nothing from the Alcohol card: drinks ticked there add no calories anywhere', async () => {
@@ -1370,7 +1409,6 @@ describe('App', () => {
     render(<App />)
     const card = await screen.findByRole('region', { name: 'Daily totals' })
     expect(within(card).getByText('190')).toBeInTheDocument()
-    expect(within(card).getByText('1810 left')).toBeInTheDocument()
     expect(within(card).queryByText(/from (alcohol|drinks)/)).not.toBeInTheDocument()
     expect(within(card).queryByTestId('bar-part')).not.toBeInTheDocument()
   })
@@ -1504,7 +1542,7 @@ describe('App', () => {
     await user.type(protein, '128')
     await user.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true))
-    expect(calls.find((c) => c.method === 'PUT')!.body).toMatchObject({ protein: 128, calories: 1800 })
+    expect(calls.find((c) => c.method === 'PUT')!.body).toMatchObject({ protein: 128, fat: 60 })
     // No key typed, so the saved one is left alone.
     expect(calls.some((c) => c.method === 'PUT' && c.url === '/api/settings')).toBe(false)
   })
@@ -1527,12 +1565,12 @@ describe('App', () => {
     expect(calls.find((c) => c.method === 'PUT' && c.url === '/api/targets')!.body).toMatchObject({ alcoholWeekly: 4 })
   })
 
-  it('judges the day against a calorie cap and floors, with carbs counted but no goal or day type', async () => {
+  it('judges the day against floors, with calories and carbs counted but no goal or day type', async () => {
     stubApi({ [`GET /api/day/${TODAY}`]: day([entry()]) })
     render(<App />)
     const totals = await screen.findByRole('region', { name: 'Daily totals' })
     expect(within(totals).queryByRole('checkbox')).not.toBeInTheDocument()
-    expect(within(totals).getByText('/ max 2000 kcal', { exact: false })).toBeInTheDocument()
+    expect(within(totals).queryByText(/max|\/ .* kcal/)).not.toBeInTheDocument()
     const carbs = totals.querySelector('.macro.carbs') as HTMLElement
     expect(within(carbs).getByText('No goal')).toBeInTheDocument()
     expect(within(carbs).queryByRole('progressbar')).not.toBeInTheDocument()
@@ -1989,33 +2027,19 @@ describe('App', () => {
           loggedDays: 6,
           averages: { calories: 1850, protein: 120, fat: 60, carbs: 180, fiber: 22 },
           scorecard: {
-            calories: { met: 4, of: 6 }, protein: { met: 6, of: 6 }, fat: { met: 3, of: 6 }, fiber: { met: 2, of: 6 },
+            protein: { met: 6, of: 6 }, fat: { met: 3, of: 6 }, fiber: { met: 2, of: 6 },
           },
         }),
       })
       render(<App />)
       await user.click(await screen.findByRole('tab', { name: 'Week' }))
       const card = await screen.findByRole('region', { name: 'Goals met' })
-      expect(within(card).getByText('4 of 6 days')).toBeInTheDocument()
+      expect(within(card).queryByText(/Calories/)).not.toBeInTheDocument()
       expect(within(card).getByText('6 of 6 days')).toBeInTheDocument()
       expect(within(card).getByText('2 of 6 days')).toBeInTheDocument()
       expect(within(card).getByRole('progressbar', { name: 'Fat goal met' })).toHaveAttribute('aria-valuenow', '3')
-      expect(within(card).getByText(/avg 1850 kcal/)).toBeInTheDocument()
       expect(screen.getByText('Logged 6 of 7 days')).toBeInTheDocument()
       expect(within(card).queryByText(/Carbs/)).not.toBeInTheDocument()
-    })
-
-    it('says a calorie range is to be landed in, on the scorecard and the chart', async () => {
-      const user = userEvent.setup()
-      stubApi({
-        [`GET /api/day/${TODAY}`]: day([]),
-        'GET /api/range': range({ goals: { ...GOALS, calories: { min: 1700, max: 2000 } } }),
-      })
-      render(<App />)
-      await user.click(await screen.findByRole('tab', { name: 'Week' }))
-      const card = await screen.findByRole('region', { name: 'Goals met' })
-      expect(within(card).getByText('in range')).toBeInTheDocument()
-      expect(screen.queryByText('stay under')).not.toBeInTheDocument()
     })
 
     it('charts calories, protein and fiber per day -- not whether a day was logged', async () => {
@@ -2037,10 +2061,10 @@ describe('App', () => {
       })
       render(<App />)
       await user.click(await screen.findByRole('tab', { name: 'Week' }))
-      // Each bar says whether that day met its own goal: 2100 kcal is over the 2000 cap,
-      // 140 g falls short of 150 g, 28 g of 30 g; the unlogged days are marked as such.
-      const kcal = await screen.findByRole('button', { name: `${start}: 2100 kcal, goal missed` })
-      expect(kcal).toHaveClass('missed')
+      // Each bar says whether that day met its own goal: 140 g falls short of 150 g, 28 g of 30 g.
+      // Calories have no goal, so 2100 kcal is just logged, never a miss. The unlogged days are marked as such.
+      const kcal = await screen.findByRole('button', { name: `${start}: 2100 kcal, logged` })
+      expect(kcal).not.toHaveClass('missed')
       expect(within(kcal).getByText('2100')).toBeInTheDocument() // a week prints each value on its bar
       expect(screen.getByRole('button', { name: `${start}: 140 g, goal missed` })).toBeInTheDocument()
       expect(screen.getByRole('button', { name: `${start}: 28 g, goal missed` })).toBeInTheDocument()
@@ -2061,14 +2085,14 @@ describe('App', () => {
       stubApi({
         [`GET /api/day/${TODAY}`]: day([]),
         'GET /api/range': range({
-          // Today so far: 90 g protein of a 150 g minimum, 2100 kcal against a 2000 maximum.
+          // Today so far: 90 g protein of a 150 g minimum, and 2100 kcal, with no goal to judge them by.
           days: base.days.map((d) => (d.date === TODAY ? { ...d, entryCount: 2, totals: { ...ZERO, calories: 2100, protein: 90 } } : d)),
         }),
       })
       render(<App />)
       await user.click(await screen.findByRole('tab', { name: 'Week' }))
       expect(await screen.findByRole('button', { name: `${TODAY}: 90 g, in progress` })).toHaveClass('pending')
-      expect(screen.getByRole('button', { name: `${TODAY}: 2100 kcal, goal missed` })).toBeInTheDocument() // a max can't be un-passed
+      expect(screen.getByRole('button', { name: `${TODAY}: 2100 kcal, logged` })).toBeInTheDocument()
       // Tomorrow, when it is in this week, is "still ahead" on all four charts (on a Saturday the week has no tomorrow).
       const tomorrowInWeek = TODAY !== addDays(start, 6)
       // Counted on the charts' own columns: the workout and meditation boxes label their future days the same way.
@@ -2090,12 +2114,12 @@ describe('App', () => {
       render(<App />)
       await user.click(await screen.findByRole('tab', { name: 'Month' }))
       const third = addDays(monthStart, 2)
-      const point = await screen.findByRole('button', { name: `${third}: 1900 kcal, goal met` })
+      const point = await screen.findByRole('button', { name: `${third}: 1900 kcal, logged` })
       expect(point.querySelector('.range-dot')).not.toBeNull() // a month is points on a line, not bars
       expect(screen.getByText('avg 1900 kcal')).toBeInTheDocument()
       await user.click(point)
       // Every chart's header now reads that day; nothing has navigated yet.
-      expect(screen.getByText(/· 1900 kcal · goal met$/)).toBeInTheDocument()
+      expect(screen.getByText(/· 1900 kcal · logged$/)).toBeInTheDocument()
       expect(screen.getByText(/· 160 g · goal met$/)).toBeInTheDocument()
       expect(calls.some((c) => c.url === `/api/day/${third}`)).toBe(false)
       await user.click(point)

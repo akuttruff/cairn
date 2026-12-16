@@ -2,8 +2,12 @@
 
 export const NUTRIENTS = ['calories', 'protein', 'fat', 'carbs', 'fiber'] as const
 export type NutrientKey = (typeof NUTRIENTS)[number]
-/** The nutrients with a goal: carbs are counted but not judged. */
-export const GOAL_NUTRIENTS = ['calories', 'protein', 'fat', 'fiber'] as const
+/**
+ * The nutrients with a goal. Carbs are counted but not judged, and so are
+ * calories: they're read against the calorie ranges the model works out from
+ * the BMR and the week's plan (EnergyRanges), not a goal of their own.
+ */
+export const GOAL_NUTRIENTS = ['protein', 'fat', 'fiber'] as const
 export type GoalKey = (typeof GOAL_NUTRIENTS)[number]
 
 /**
@@ -109,16 +113,12 @@ export interface MacroRange {
 }
 
 /**
- * What Settings edits. The nutrition goals are floors and a calorie range:
- * protein, fat and fiber each have a daily minimum to reach, and calories a
- * daily range to land in (or just a maximum, when the minimum is 0). Carbs
- * are counted but have no goal.
+ * What Settings edits. The nutrition goals are floors: protein, fat and
+ * fiber each have a daily minimum to reach. Calories have no goal of their
+ * own -- the BMR gets the model's calorie ranges for each week instead --
+ * and carbs are counted with none.
  */
 export interface Goals {
-  /** Calories per day, at most. */
-  calories: number
-  /** Calories per day, at least; 0 for a cap alone. */
-  minCalories: number
   /** Grams per day, at least. */
   protein: number
   fat: number
@@ -140,17 +140,17 @@ export interface Goals {
   dogWalks: number
   /** Miles in one walk: what a tap logs. */
   walkMiles: number
-  /** Basal metabolic rate, kcal a day; 0 until it's entered, and then nothing about maintenance is shown. */
+  /** Basal metabolic rate, kcal a day; 0 until it's entered, and until then there are no calorie ranges. */
   bmr: number
 }
 
 /**
- * The goals as a day or range view compares totals against them: a cap on
- * calories and floors on protein, fat and fiber, as MacroRanges (min = max)
- * so the bars and charts can draw them. Carbs have none.
+ * The goals as a day or range view compares totals against them: floors on
+ * protein, fat and fiber, as MacroRanges (min = max) so the bars and charts
+ * can draw them. Calories and carbs have none: calories are read against the
+ * model's ranges instead.
  */
 export interface ResolvedGoals {
-  calories: MacroRange
   protein: MacroRange
   fat: MacroRange
   fiber: number
@@ -214,6 +214,8 @@ export interface WorkoutKindDef {
 /** The calorie ranges, lowest last, as the chart draws them. */
 export const ENERGY_BANDS = ['maintenance', 'slowLoss', 'fastLoss'] as const
 export type EnergyBand = (typeof ENERGY_BANDS)[number]
+/** Where a day's calories land among the ranges: in one, in a gap between two, over maintenance or under fast loss. */
+export type EnergyPlace = EnergyBand | 'between' | 'above' | 'below'
 
 /**
  * Daily calorie ranges for one week's training, written by the local model
@@ -365,6 +367,12 @@ export interface DayView extends DayTotals {
   }
   /** The latest body measurement of each kind as of this day (null: none yet), and its change since the reading before. */
   body: Record<BodyMetric, BodyReading | null>
+  /**
+   * The calorie ranges for this day's week, with a BMR set (else null):
+   * `ranges` once the model has written them for the week's plan as it
+   * stands; `missing` until then (POST /api/energy writes them).
+   */
+  energy: { ranges: EnergyRanges | null; missing: boolean } | null
 }
 
 /**
@@ -474,7 +482,7 @@ export interface RangeView {
    * such day, 'between' in a gap, 'above' over maintenance, 'below' under
    * fast loss.
    */
-  energy: { missing: string[]; band: EnergyBand | 'between' | 'above' | 'below' | null } | null
+  energy: { missing: string[]; band: EnergyPlace | null } | null
 }
 
 /** What a client sends to log something. The server assigns id and time. */

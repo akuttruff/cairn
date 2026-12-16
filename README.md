@@ -26,7 +26,7 @@ network and backed by one SQLite file. No accounts, no cloud.
   <tr>
     <td align="center" valign="top" width="33%"><img src="docs/screenshots/week-phone.png" width="200" alt="The week view" /><br /><b>Week</b><br /><sub>Each day against its own goal, with notes</sub></td>
     <td align="center" valign="top" width="33%"><img src="docs/screenshots/month-phone.png" width="200" alt="The month view" /><br /><b>Month</b><br /><sub>The same numbers as a line</sub></td>
-    <td align="center" valign="top" width="33%"><img src="docs/screenshots/settings-phone.png" width="200" alt="Goals" /><br /><b>Goals</b><br /><sub>A calorie cap and daily minimums</sub></td>
+    <td align="center" valign="top" width="33%"><img src="docs/screenshots/settings-phone.png" width="200" alt="Goals" /><br /><b>Goals</b><br /><sub>Daily minimums and a BMR</sub></td>
   </tr>
   <tr>
     <td align="center" valign="top" width="33%"><img src="docs/screenshots/train-phone.png" width="200" alt="Today's training sessions set by set, with a rest timer counting down after a set" /><br /><b>Train</b><br /><sub>Today's sessions set by set, weights from your PRs, and a rest timer between sets</sub></td>
@@ -53,11 +53,11 @@ The app has two sections, along the bottom: Nutrition, which it opens on, and Tr
 
 ### Nutrition
 
-- **Meals** log calories, protein, carbs, fat and fiber per entry, in a day, week and month view. Goals are a daily calorie range (or just a cap) and minimums for protein, fat and fiber; carbs are counted, with no goal.
+- **Meals** log calories, protein, carbs, fat and fiber per entry, in a day, week and month view. Goals are minimums for protein, fat and fiber. Calories and carbs are counted with no goal: calories are read against the model's ranges (below).
 - **Food lookup** works three ways. Search the USDA FoodData Central and Open Food Facts databases, scan a nutrition label from a photo for a local vision model to read, or ask for an online lookup, where a local model with a web-research tool reads the restaurant's or brand's own page.
 - **Label scanning** turns a picture into a food. Upload a photo or screenshot of a nutrition label, paste one, or drop it anywhere on the page. A local vision model reads it and fills in the Manual tab: name, brand, serving and macros. The food is ticked to save to My foods, so it is there for next time once you have checked it.
 - **My foods** keeps anything you have typed or confirmed, for one-tap logging, and saved meals log several at once.
-- **Calorie ranges.** Enter your BMR in Settings and the coach's model reads each week's training plan, day by day and session by session, and works out three daily ranges for it: maintenance, slow fat loss and fast fat loss. The Week and Month calorie charts draw them as bands, say which one your average day lands in, and show the model's note on why. Weeks with the same plan share an answer; change the plan or the BMR and that week is worked out again the next time you look at it.
+- **Calorie ranges.** Enter your BMR in Settings and the coach's model reads each week's training plan, day by day and session by session, and works out three daily ranges for it: maintenance, slow fat loss and fast fat loss. The Day view shows where today's calories land on a strip of the three; the Week and Month calorie charts draw them as bands behind each day, say which one your average day lands in, and show the model's note on why. No day is ever called a miss on calories. Weeks with the same plan share an answer; change the plan or the BMR and that week is worked out again the next time you look at it.
 - **Water and tea** count toward one daily water goal; **alcohol** is tracked against a weekly cap.
 - **Notes** are two or three short paragraphs on a week or a month, written from your own numbers against your goals.
 

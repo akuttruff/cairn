@@ -191,6 +191,7 @@ export default function App() {
                   }}
                   copying={copying}
                   onCopyYesterday={() => void copyFromYesterday(day.date)}
+                  energy={view.energy} date={day.date} onEnergyWritten={() => { refresh(); void range?.refresh() }}
                 />
                 <WaterTracker date={day.date} water={view.water} onLogged={refresh} />
                 <AlcoholTracker date={day.date} alcohol={view.alcohol} onLogged={refresh} />

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { chatText, chooseModel } from './research.ts'
-import { localDate } from '../src/lib/nutrition.ts'
+import { inPlace, localDate } from '../src/lib/nutrition.ts'
 import type { RangeView, Settings } from '../src/types.ts'
 
 /** How long the model gets to write the notes before they are given up on. */
@@ -30,11 +30,20 @@ export function notesInput(view: RangeView, today: string = localDate()): string
   lines.push(ahead > 0
     ? `Today is ${today}. This ${kind.toLowerCase()} is still under way: ${ahead} day${ahead === 1 ? '' : 's'} still ahead, so weekly targets are not final.`
     : `This ${kind.toLowerCase()} is over (today is ${today}).`)
-  lines.push(`Daily goals: calories ${g.calories.min > 0 ? `${n(g.calories.min)}-${n(g.calories.max)} (a range to land in)` : `max ${n(g.calories.max)}`}, protein min ${n(g.protein.min)} g, fat min ${n(g.fat.min)} g, fiber min ${n(g.fiber)} g (carbs are counted but have no goal), water ${n(g.water)} oz (mugs of tea count); alcohol at most ${n(g.alcoholWeekly)} drinks a week; meditation ${n(g.meditationMinutes)} min a day; dog walks ${n(g.dogWalks)} a day.`)
+  lines.push(`Daily goals: protein min ${n(g.protein.min)} g, fat min ${n(g.fat.min)} g, fiber min ${n(g.fiber)} g (carbs are counted but have no goal), water ${n(g.water)} oz (mugs of tea count); alcohol at most ${n(g.alcoholWeekly)} drinks a week; meditation ${n(g.meditationMinutes)} min a day; dog walks ${n(g.dogWalks)} a day.`)
+  // Calories have no goal: they're read against ranges worked out from the BMR and the week's training.
+  const shown = view.days.find((d) => d.date === today && d.energy) ?? [...view.days].reverse().find((d) => d.energy)
+  if (shown?.energy) {
+    const r = shown.energy
+    const where = view.energy?.band ? ` The average day so far is ${inPlace(view.energy.band)}.` : ''
+    lines.push(`Calories have no goal of their own. They are read against daily ranges worked out from the BMR and the training plan: maintenance ${r.maintenance.min}-${r.maintenance.max}, slow fat loss ${r.slowLoss.min}-${r.slowLoss.max}, fast fat loss ${r.fastLoss.min}-${r.fastLoss.max}. Say which range days land in; never call a day's calories a miss.${where}`)
+  } else {
+    lines.push('Calories have no goal: describe them, but never call a day\'s calories a miss.')
+  }
   if (view.holidayDays) lines.push(`${view.holidayDays} day${view.holidayDays === 1 ? ' is' : 's are'} marked as a holiday: their food is left out of the food averages and goal days below. Don't judge or count their eating.`)
   lines.push(`Averages over ${view.averagedDays} finished days: ${n(view.averages.calories)} kcal, protein ${n(view.averages.protein)} g, fat ${n(view.averages.fat)} g, carbs ${n(view.averages.carbs)} g, fiber ${n(view.averages.fiber)} g; water ${n(view.water.average)} oz a day (goal met ${view.water.met} of ${view.water.of} logged days).`)
   const sc = view.scorecard
-  lines.push(`Goal days met: calories ${sc.calories.met}/${sc.calories.of}, protein ${sc.protein.met}/${sc.protein.of}, fat ${sc.fat.met}/${sc.fat.of}, fiber ${sc.fiber.met}/${sc.fiber.of}.`)
+  lines.push(`Goal days met: protein ${sc.protein.met}/${sc.protein.of}, fat ${sc.fat.met}/${sc.fat.of}, fiber ${sc.fiber.met}/${sc.fiber.of}.`)
   const w = view.workouts
   const byKind = w.kinds.filter((k) => w.byKind[k.id] > 0 || w.goalByKind[k.id] > 0).map((k) => `${k.label} ${w.byKind[k.id]}/${w.goalByKind[k.id]}`).join(', ')
   lines.push(`Workouts so far: ${w.sessions} sessions on ${w.days} days (${w.minutes} min)${byKind ? `; by activity (done/planned for the whole ${kind.toLowerCase()}): ${byKind}` : ''}; goal ${w.goal}${ahead > 0 ? `, with ${ahead} day${ahead === 1 ? '' : 's'} left to reach it` : ''}.`)
