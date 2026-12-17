@@ -1209,13 +1209,13 @@ describe('App', () => {
     stubApi({ [`GET /api/day/${TODAY}`]: day([], { totals: { calories: 2350, protein: 150, fat: 70, carbs: 200, fiber: 30 }, energy: { ranges, missing: false } }) })
     render(<App />)
     expect(await screen.findByText('In the maintenance range')).toBeInTheDocument()
-    // One gauge, a zone per range named inside it, low to high, its numbers on hover; the edges below.
-    expect(screen.getByTitle('Slow fat loss: 1,800–2,000 kcal')).toHaveTextContent('Slow loss')
-    expect([...document.querySelectorAll('.cal-zone')].map((e) => e.textContent)).toEqual(['Fast loss', 'Slow loss', 'Maintain'])
+    // A lane per range, its numbers on hover; the edges on the axis below, and each range's name under its span.
+    expect(screen.getByTitle('Slow fat loss: 1,800–2,000 kcal')).toBeInTheDocument()
+    expect([...document.querySelectorAll('.cal-axis-name')].map((e) => e.textContent)).toEqual(['Fast loss', 'Slow loss', 'Maintain'])
     expect([...document.querySelectorAll('.cal-axis span')].map((e) => e.textContent)).toEqual(['0', '1,500', '1,700', '1,800', '2,000', '2,200', '2,400'])
     const meter = screen.getByRole('meter', { name: 'Calories' })
     expect(meter).toHaveAttribute('aria-valuetext', '2350 kcal, maintenance range')
-    // The scale runs from zero, so the day fills from the left, to 200 past maintenance's top.
+    // The scale runs from zero to 200 past maintenance's top.
     expect(meter).toHaveAttribute('aria-valuemin', '0')
     expect(meter).toHaveAttribute('aria-valuemax', '2600')
     expect(screen.queryByText(/over/)).not.toBeInTheDocument()
@@ -1420,9 +1420,9 @@ describe('App', () => {
     expect(within(card).getByText('Below fast fat loss', { exact: false })).toHaveTextContent('Below fast fat loss · 210 kcal from alcohol')
     const meter = within(card).getByRole('meter', { name: 'Calories' })
     expect(meter).toHaveAttribute('aria-valuenow', '1200')
-    // The scale starts at zero, and the day's fill reaches its total: 1200 of 2700 (200 past maintenance's top).
+    // The scale starts at zero, so the day's line sits at 1200 of 2700 (200 past maintenance's top).
     expect(meter).toHaveAttribute('aria-valuemin', '0')
-    expect(card.querySelector('.cal-fill')).toHaveStyle({ width: `${(1200 / 2700) * 100}%` })
+    expect(card.querySelector('.cal-today')).toHaveStyle({ left: `${(1200 / 2700) * 100}%` })
   })
 
   it('takes nothing from the Alcohol card: drinks ticked there add no calories anywhere', async () => {

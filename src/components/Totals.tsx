@@ -221,15 +221,15 @@ function useEnergyRanges(energy: DayView['energy'], date: string | undefined, on
 }
 
 /**
- * The day's calories against the week's ranges: one gauge split into the
- * three ranges, each named inside its zone (fast fat loss, slow fat loss,
- * maintenance, low to high), a marker where the day stands, and the zones'
- * edges under it. The scale is zoomed to the ranges so the zones are wide
- * enough to name; a day well short of them (say, the morning) pulls the left
- * end down to show it.
+ * The day's calories against the week's ranges: a lane per range
+ * (maintenance on top, fast fat loss at the bottom), a line down through them
+ * where the day stands, and an axis under them with the ranges' edges and,
+ * under each range, its name. The scale is zoomed to the ranges so they're
+ * wide enough to read; a day well short of them (say, the morning) pulls the
+ * left end down to show it.
  */
 function CalorieScale({ value, ranges, children }: { value: number; ranges: EnergyRanges; children?: ReactNode }) {
-  // From zero, so the day's total fills from the left like the other bars and its place along the axis is honest.
+  // From zero, so where the day sits along the axis is honest: the left end is nothing eaten, not a cut-off.
   const lo = 0
   const hi = Math.max(ranges.maintenance.max + 200, value + 100)
   const at = (v: number): number => Math.min(100, Math.max(0, ((v - lo) / (hi - lo)) * 100))
@@ -239,7 +239,7 @@ function CalorieScale({ value, ranges, children }: { value: number; ranges: Ener
   return (
     <div className="cal-scale">
       <div
-        className="cal-gauge"
+        className="cal-lanes"
         role="meter"
         aria-label="Calories"
         aria-valuemin={Math.round(lo)}
@@ -247,28 +247,33 @@ function CalorieScale({ value, ranges, children }: { value: number; ranges: Ener
         aria-valuenow={Math.round(value)}
         aria-valuetext={`${Math.round(value)} kcal, ${ENERGY_PLACE[energyPlace(value, ranges)]}`}
       >
-        <div className="cal-zones">
-          <span className="cal-fill" style={{ width: `${at(value)}%` }} aria-hidden="true" />
-          {[...ENERGY_BANDS].reverse().map((b) => (
-            <span
-              key={b}
-              className={`cal-zone ${b}`}
-              style={{ left: `${at(ranges[b].min)}%`, width: `${at(ranges[b].max) - at(ranges[b].min)}%` }}
-              title={`${ENERGY_LABEL[b]}: ${n(ranges[b].min)}–${n(ranges[b].max)} kcal`}
-            >
-              <span className="cal-zone-name">{ENERGY_SHORT[b]}</span>
-            </span>
-          ))}
-          <span className="cal-today" style={{ left: `${at(value)}%` }} aria-hidden="true" />
-        </div>
-        <span className="cal-caret" style={{ left: `${at(value)}%` }} aria-hidden="true" />
+        {ENERGY_BANDS.map((b) => {
+          const from = at(ranges[b].min)
+          const to = at(ranges[b].max)
+          return (
+            <div key={b} className={`cal-lane ${b}`} title={`${ENERGY_LABEL[b]}: ${n(ranges[b].min)}–${n(ranges[b].max)} kcal`}>
+              <span className="cal-lane-bar" style={{ left: `${from}%`, width: `${to - from}%` }} />
+            </div>
+          )
+        })}
+        <span className="cal-today" style={{ left: `${at(value)}%` }} aria-hidden="true" />
+        {/* Near zero the number would hang off the card's left edge, so there it starts at the line instead. */}
+        <span className={`cal-today-val${at(value) < 4 ? ' start' : ''}`} style={{ left: `${at(value)}%` }} aria-hidden="true">{n(value)}</span>
       </div>
       <div className="cal-axis" aria-hidden="true">
         {edges.map((e, i) => (
           <span key={e} className={i > 0 && i < edges.length - 1 ? 'mid' : undefined} style={{ left: `${at(e)}%` }}>{n(e)}</span>
         ))}
       </div>
-      {/* On a narrow card the zones are too slim to hold their names, and their edges too close to label, so a key takes over. */}
+      {/* Each range's name under the middle of its span, lowest first like the axis. */}
+      <div className="cal-axis-names" aria-hidden="true">
+        {[...ENERGY_BANDS].reverse().map((b) => (
+          <span key={b} className={`cal-axis-name ${b}`} style={{ left: `${(at(ranges[b].min) + at(ranges[b].max)) / 2}%` }}>
+            {ENERGY_SHORT[b]}
+          </span>
+        ))}
+      </div>
+      {/* On a narrow card the ranges are too close to name or number on the axis, so a key takes over. */}
       <div className="cal-key" aria-hidden="true">
         {[...ENERGY_BANDS].reverse().map((b) => (
           <span key={b} className={b}>{ENERGY_SHORT[b]} <span className="cal-key-num">{n(ranges[b].min)}–{n(ranges[b].max)}</span></span>
