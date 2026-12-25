@@ -37,6 +37,8 @@ export const EDIT_SPEC = `Edits (only when the person wants the plan changed; ot
 One-off changes for some days (the plan itself stays as it is):
   { "op": "move", "sessionId": id, "from": date, "to": date }          do a session on another day
   { "op": "skip", "date": date, "sessionId"?: id }                      skip one session, or the whole day
+      without a sessionId the day becomes a REST DAY: nothing planned, shown as "Rest", not counted as missed.
+      The way to make any day a rest day, past days included (a holiday, a sick day, a day off taken on purpose).
   { "op": "load", "from": date, "to": date, "factor": 0.5-1.2, "lifts"?: [lift ids] }   lighter or heavier weights
   { "op": "swap", "from": date, "to": date, "itemId": id, "item": Item }   a stand-in for an item over some days
   { "op": "equipment", "from": date, "to": date, "equipment": { "gear": [...], "dumbbells": [lb], "kettlebells": [lb] } }   traveling
@@ -489,6 +491,9 @@ export function previewEdits(training: TrainingStore, plan: ActivePlan, checked:
       fresh.slice(removed.length).forEach((n) => lines.push(`${shortDate(d)} · + ${n.name} ${n.text}`))
     }
   }
+  // A whole day skipped, with nothing left on it, is a rest day: it says so, then what it drops.
+  const restDays = new Set(checked.overrides.flatMap((e) => (e.op === 'skip' && !e.sessionId && !(after.get(e.date) ?? []).length ? [e.date] : [])))
+  const rested = new Map<string, string[]>()
   // A session gone from one day and arrived on another moved.
   for (const [key, g] of gone) {
     const id = key.split('|')[0]!
@@ -496,8 +501,10 @@ export function previewEdits(training: TrainingStore, plan: ActivePlan, checked:
     if (arrival) {
       lines.push(`${shortDate(g.date)} → ${shortDate(arrival[1].date)}: ${g.title}`)
       added.delete(arrival[0])
-    } else lines.push(`${shortDate(g.date)}: no ${g.title}`)
+    } else if (restDays.has(g.date)) rested.set(g.date, [...(rested.get(g.date) ?? []), g.title])
+    else lines.push(`${shortDate(g.date)}: no ${g.title}`)
   }
+  for (const [date, gone] of rested) lines.push(`${shortDate(date)}: rest day, in place of ${gone.join(' and ')}`)
   for (const { date, session } of added.values()) lines.push(`${shortDate(date)}: + ${session.title} (${session.items.map((i) => i.name).join(', ')})`)
   lines.push(...renamed)
   if (nowOptional.size) lines.push(`Optional from now on: ${[...nowOptional].join(', ')}`)
@@ -594,6 +601,8 @@ const SYSTEM = [
   'The Workouts card counts logged workouts, so when a count looks wrong, look at the logged workouts listed for those days and fix the record',
   '(removeWorkout, unlogSession, logSession) -- not the plan. Read dates carefully: the day marked TODAY is today; check which day the person means.',
   'Past days can be changed too (skip, swap, move, or a lasting change from an earlier week) so the plan matches what really happened; never say you can\'t change the past.',
+  'When they rested on a day, or will, make it a rest day: skip the whole day (no sessionId). It then reads "Rest", the same as a day with nothing planned,',
+  'and its sessions stop counting as missed. Never tell them a day can\'t be made a rest day, or that a missed session already counts as rest.',
   'Edits are proposals: the person sees exactly what they would do and applies them, so say what you would change',
   '("I can move…", "Here is a lighter week…"), never that it is done. Describe only the edits you include.',
   'When the gear is limited (traveling), add an "equipment" edit AND swap or skip what that gear cannot do on those days: barbell lifts become',

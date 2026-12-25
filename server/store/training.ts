@@ -52,7 +52,7 @@ export const describeGear = (e: Equipment): string =>
 export function overrideText(e: OverrideEdit): string {
   switch (e.op) {
     case 'move': return `moved session ${e.sessionId} from ${e.from} to ${e.to}`
-    case 'skip': return `skipped ${e.sessionId ? `session ${e.sessionId}` : 'the day'} on ${e.date}`
+    case 'skip': return e.sessionId ? `skipped session ${e.sessionId} on ${e.date}` : `made ${e.date} a rest day`
     case 'load': return `weights at ${Math.round(e.factor * 100)}%${e.lifts?.length ? ` for ${e.lifts.join(', ')}` : ''}, ${e.from} to ${e.to}`
     case 'swap': return `${e.item.name} in place of item ${e.itemId}, ${e.from} to ${e.to}`
     case 'equipment': return `traveling gear ${e.from} to ${e.to}: ${describeGear(e.equipment)}`
@@ -535,7 +535,7 @@ export class TrainingStore {
     for (const { id, edit } of plan.overrides) {
       if (edit.op === 'move' && edit.from === date) out.push({ id, text: `${titleOf(edit.sessionId, edit.from)} moved to ${shortDate(edit.to)}` })
       if (edit.op === 'move' && edit.to === date) out.push({ id, text: `${titleOf(edit.sessionId, edit.from)} moved here from ${shortDate(edit.from)}` })
-      if (edit.op === 'skip' && edit.date === date) out.push({ id, text: edit.sessionId ? `Skipping ${titleOf(edit.sessionId, date)}` : 'Skipping the day' })
+      if (edit.op === 'skip' && edit.date === date) out.push({ id, text: edit.sessionId ? `Skipping ${titleOf(edit.sessionId, date)}` : 'Rest day' })
       const covers = 'from' in edit && 'to' in edit && edit.op !== 'move' && date >= edit.from && date <= edit.to
       // Lighter weights only where an affected lift is on the day's plan.
       const lifted = edit.op === 'load' && this.sessionsFor(plan, date).some((p) => p.session.items.some((i) => i.lift && (!edit.lifts?.length || edit.lifts.includes(i.lift))))

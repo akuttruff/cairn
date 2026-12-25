@@ -125,6 +125,15 @@ describe('one-off changes', () => {
     apply([{ op: 'skip', date: MON, sessionId: 'legs' }], WED)
     expect(titles(MON)).toEqual([])
   })
+
+  it('makes a past day a rest day, and says so', () => {
+    const checked = checkEdits(store.training, plan(), [{ op: 'skip', date: MON }], WED, store.getSettings())
+    expect(checked.errors).toEqual([])
+    expect(previewEdits(store.training, plan(), checked, WED)).toEqual([`Mon, Nov 2: rest day, in place of ${titles(MON).join(' and ')}`])
+    apply([{ op: 'skip', date: MON }], WED)
+    expect(titles(MON)).toEqual([])
+    expect(store.training.day(MON).adjustments.map((a) => a.text)).toEqual(['Rest day'])
+  })
 })
 
 describe('optional work', () => {
