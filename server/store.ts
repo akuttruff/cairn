@@ -340,7 +340,7 @@ export class Store {
       const drinks = alcoholByDate.get(date) ?? []
       const sessions = workoutsByDate.get(date) ?? []
       days.push({
-        date, entryCount: dayEntries.length, goals, holiday: holidays.has(date), water,
+        date, entryCount: dayEntries.length, goals, holiday: holidays.has(date), rest: this.training.isRestDay(date), water,
         alcohol: drinks.length,
         workouts: sessions.length,
         workoutMinutes: sessions.reduce((sum, r) => sum + (r.minutes ?? 0), 0),
@@ -354,7 +354,8 @@ export class Store {
 
     const totalDays = days.length
     // Holidays keep their food out of the range's food numbers: totals, averages and goal scores.
-    // Water, drinks, workouts and the rest still count -- the day happened.
+    // Water, drinks, workouts and the rest still count -- the day happened -- except that a holiday
+    // with no water or meditation logged is left untracked for those, not counted as zero.
     const foodDays = days.filter((d) => !d.holiday)
     const loggedDays = foodDays.filter((d) => d.entryCount > 0).length
     const totals = { calories: 0, protein: 0, fat: 0, carbs: 0, fiber: 0 }
@@ -369,6 +370,7 @@ export class Store {
     const finished = days.filter((d) => d.date < today)
     const basis = finished.length ? finished : days.filter((d) => d.date === today)
     const per = (sum: number): number => (basis.length ? round1(sum / basis.length) : 0)
+    const perOf = (some: DaySummary[], value: (d: DaySummary) => number): number => (some.length ? round1(some.reduce((s, d) => s + value(d), 0) / some.length) : 0)
     const foodBasis = basis.filter((d) => !d.holiday)
     const loggedBasis = foodBasis.filter((d) => d.entryCount > 0)
     const averages = { calories: 0, protein: 0, fat: 0, carbs: 0, fiber: 0 }
@@ -401,7 +403,7 @@ export class Store {
       start, end, days, goals, scorecard: scoreDays(foodBasis),
       charts: this.getSettings().charts,
       totalDays, loggedDays, averagedDays: basis.length, holidayDays: holidays.size, totals, averages,
-      water: { total: round1(waterTotal), average: per(basis.reduce((s, d) => s + d.water, 0)), ...scoreWater(basis, goals.water) }, // each day against its own goal (see scoreWater)
+      water: { total: round1(waterTotal), average: perOf(basis.filter((d) => !d.holiday || d.water > 0), (d) => d.water), ...scoreWater(basis, goals.water) }, // each day against its own goal (see scoreWater)
       alcohol: { total: alcoholTotal, average: per(basis.reduce((s, d) => s + d.alcohol, 0)), calories: alcoholCalories(byKind), byKind },
       workouts: {
         sessions: workoutRows.length,
@@ -414,7 +416,7 @@ export class Store {
       },
       meditation: {
         total: meditationTotal,
-        average: per(basis.reduce((s, d) => s + d.meditationMinutes, 0)),
+        average: perOf(basis.filter((d) => !d.holiday || d.meditationMinutes > 0), (d) => d.meditationMinutes),
         days: days.filter((d) => d.meditationMinutes > 0).length,
         ...scoreMeditation(basis, goals.meditationMinutes),
         streak: streakThrough(days, (d) => d.meditationMinutes > 0, through, (d) => d.holiday),

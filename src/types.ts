@@ -403,6 +403,8 @@ export interface DaySummary extends DayTotals {
   goals: ResolvedGoals
   /** A holiday: its food is left out of the range's totals, averages and scores. */
   holiday: boolean
+  /** Nothing on the training plan: a planned rest day, or one the coach made a rest day. */
+  rest: boolean
   water: number
   alcohol: number
   /** Sessions and minutes that day. */

@@ -1279,6 +1279,15 @@ describe('ranges', () => {
     expect(range.averages.carbs).toBe(26.9)
   })
 
+  it('leaves a holiday with no water or meditation out of those averages, as untracked rather than zero', () => {
+    store.addWater(D1, 40)
+    store.addWater(D3, 60)
+    store.setHoliday(D2, true)
+    expect(store.getRange(D1, D3).water.average).toBe(50)
+    store.addWater(D2, 20) // logged on the holiday after all: it counts
+    expect(store.getRange(D1, D3).water.average).toBe(40)
+  })
+
   it('leaves a holiday out of the food totals, averages and scores, but still counts its water', () => {
     store.addEntry(banana({ date: D1 })) // 105 kcal
     store.addEntry(banana({ date: D2, grams: 1180 })) // 1050 kcal: the feast

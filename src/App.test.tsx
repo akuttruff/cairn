@@ -32,7 +32,7 @@ const STORED_GOALS: Goals = {
   protein: 130, fat: 60, fiber: 30, water: 72, alcoholWeekly: 7, meditationMinutes: 10, dogWalks: 2, walkMiles: 1, bmr: 0, workoutPlan: PLAN,
 }
 /** A range day's workout and meditation fields, with nothing logged. */
-const DAY_ACTIVITY = { holiday: false, workouts: 0, workoutMinutes: 0, meditationMinutes: 0, dogWalks: 0, dogMiles: 0, energy: null }
+const DAY_ACTIVITY = { holiday: false, rest: false, workouts: 0, workoutMinutes: 0, meditationMinutes: 0, dogWalks: 0, dogMiles: 0, energy: null }
 
 const banana: Food = {
   id: 'usda:173944', name: 'Bananas, raw', source: 'usda', sourceId: '173944',
@@ -1075,7 +1075,7 @@ describe('App', () => {
     expect(within(card).queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument()
   })
 
-  it('shades dog walks and meditation on a holiday with nothing logged, as untracked rather than missed', async () => {
+  it('shades dog walks, meditation and water on a holiday with nothing logged, as untracked rather than missed', async () => {
     stubApi({
       [`GET /api/day/${TODAY}`]: day([], {
         holiday: true,
@@ -1085,7 +1085,8 @@ describe('App', () => {
     render(<App />)
     const dog = await screen.findByRole('region', { name: 'Dog walks' })
     const meditation = screen.getByRole('region', { name: 'Meditation' })
-    for (const card of [dog, meditation]) {
+    const water = screen.getByRole('region', { name: 'Water' })
+    for (const card of [dog, meditation, water]) {
       expect(card).toHaveClass('untracked')
       expect(within(card).getByText('Holiday, not tracked')).toBeInTheDocument()
     }

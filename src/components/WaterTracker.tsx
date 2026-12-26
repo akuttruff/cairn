@@ -11,11 +11,13 @@ interface WaterTrackerProps {
   date: string
   water: DayView['water']
   onLogged: () => void
+  /** A holiday: shaded and not counted, so an empty card reads as a day off, not a miss. Logging still works. */
+  holiday?: boolean
 }
 
 const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`
 
-export default function WaterTracker({ date, water, onLogged }: WaterTrackerProps) {
+export default function WaterTracker({ date, water, onLogged, holiday = false }: WaterTrackerProps) {
   const pct = water.goal > 0 ? Math.max(0, Math.min(1, water.ounces / water.goal)) * 100 : 0
   const bottles = Math.floor((water.ounces - water.tea) / BOTTLE_OUNCES)
   const mugs = Math.round(water.tea / MUG_OUNCES)
@@ -43,7 +45,7 @@ export default function WaterTracker({ date, water, onLogged }: WaterTrackerProp
   }
 
   return (
-    <section className="water-card" aria-label="Water">
+    <section className={`water-card${holiday && !water.ounces ? ' untracked' : ''}`} aria-label="Water">
       <div className="water-head">
         <span className="water-label">Water</span>
         <span className="water-num">
@@ -61,7 +63,7 @@ export default function WaterTracker({ date, water, onLogged }: WaterTrackerProp
       >
         <div className="bar-fill" style={{ width: `${pct}%` }} />
       </div>
-      <div className="water-bottles">{drunk} · {left ? `${left} oz to go` : 'goal met'}</div>
+      <div className="water-bottles">{holiday && !water.ounces ? 'Holiday, not tracked' : <>{drunk} · {left ? `${left} oz to go` : 'goal met'}</>}</div>
       <div className="water-actions">
         <button type="button" className="water-add drink-add" onClick={() => void add(BOTTLE_OUNCES, 'water')}>
           <Droplets size={15} aria-hidden="true" />

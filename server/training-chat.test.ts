@@ -133,6 +133,9 @@ describe('one-off changes', () => {
     apply([{ op: 'skip', date: MON }], WED)
     expect(titles(MON)).toEqual([])
     expect(store.training.day(MON).adjustments.map((a) => a.text)).toEqual(['Rest day'])
+    // The week's overview shades it as a rest day; a day with a session isn't one.
+    const days = store.getRange(MON, WED).days
+    expect([days[0]!.rest, days[2]!.rest]).toEqual([true, false])
   })
 })
 

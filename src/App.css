@@ -320,8 +320,8 @@ button:disabled { opacity: 0.45; cursor: default; }
 /* Half done (one sit of two): split corner to corner, so it reads as half at a glance. */
 .day-box.half { background: linear-gradient(135deg, var(--box) 50%, transparent 50%); }
 .day-box.future { border-style: dashed; opacity: 0.35; }
-/* A holiday with nothing done: shaded out, a day off rather than a miss. */
-.day-box.holiday { border-style: dashed; background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--line) 70%, transparent) 0 2px, transparent 2px 6px); }
+/* A day off with nothing done (a holiday, a rest day): shaded out, rather than a miss. */
+.day-box.off { border-style: dashed; background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--line) 70%, transparent) 0 2px, transparent 2px 6px); }
 .day-box.today { outline: 2px solid var(--paper); outline-offset: 1px; }
 .day-box-num { font-family: var(--mono); font-size: 9px; line-height: 1; padding: 0 3px 3px 0; color: var(--paper-dim); }
 .day-box.full .day-box-num { color: var(--bg); }

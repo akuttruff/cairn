@@ -522,6 +522,11 @@ export class TrainingStore {
   }
 
   /** The titles of what the active schema has on a date, for the Day view's link. */
+  /** A day the plan leaves empty: a rest day in the schema, or one the coach made a rest day. False outside the plan. */
+  isRestDay(date: string): boolean {
+    const plan = this.activePlan()
+    return !!plan && !!weekOf(plan.schema, date, plan.repeats) && this.sessionsFor(plan, date).length === 0
+  }
   plannedTitles(date: string): string[] {
     const plan = this.activePlan()
     return plan ? this.sessionsFor(plan, date).map((p) => p.session.title) : []

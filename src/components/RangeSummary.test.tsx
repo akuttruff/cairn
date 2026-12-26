@@ -57,7 +57,7 @@ function makeRangeView(
     days: Array.from({ length: daysCount }, (_, i) => ({
       date: addDays(start, i),
       entryCount: 0,
-      holiday: false,
+      holiday: false, rest: false,
       water: 0,
       alcohol: 0,
       workouts: 0,
@@ -258,6 +258,19 @@ describe('RangeSummary Monday-first alignment', () => {
     
     // For Wednesday, weekdayIndex = 2, so there should be 2 lead blanks
     expect(leadBlankCount).toBe(weekdayIndex)
+  })
+
+  it('shades a rest day with no workout as a day off, ahead of time too, and a holiday likewise for meditation and dog walks', () => {
+    const view = makeRangeView(mondayOf(TODAY), 7)
+    view.days[1]!.rest = true
+    view.days[6]!.rest = true
+    view.days[3]!.rest = true
+    view.days[3]!.workouts = 1 // worked out on a rest day anyway: a done day, not shaded
+    view.days[2]!.holiday = true
+    render(<RangeSummary view={view} part="train" onSelectDay={onSelectDay} />)
+    const offIn = (name: string) => Array.from(screen.getByLabelText(name).querySelectorAll('.day-box.off')).map((b) => b.getAttribute('aria-label'))
+    expect(offIn('Workouts')).toEqual([`${view.days[1]!.date}: rest day`, `${view.days[6]!.date}: rest day`])
+    expect(offIn('Meditation')).toEqual([`${view.days[2]!.date}: holiday, not tracked`])
   })
 
   it('DayBoxes headers are Monday-first (M T W T F S S), not Sunday-first', () => {
