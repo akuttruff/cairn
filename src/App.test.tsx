@@ -1075,6 +1075,24 @@ describe('App', () => {
     expect(within(card).queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument()
   })
 
+  it('shades dog walks and meditation on a holiday with nothing logged, as untracked rather than missed', async () => {
+    stubApi({
+      [`GET /api/day/${TODAY}`]: day([], {
+        holiday: true,
+        dog: { walks: [], miles: 0, goal: 2, walkMiles: 1, lastLogId: null },
+      }),
+    })
+    render(<App />)
+    const dog = await screen.findByRole('region', { name: 'Dog walks' })
+    const meditation = screen.getByRole('region', { name: 'Meditation' })
+    for (const card of [dog, meditation]) {
+      expect(card).toHaveClass('untracked')
+      expect(within(card).getByText('Holiday, not tracked')).toBeInTheDocument()
+    }
+    // Logging still works on a holiday.
+    expect(within(dog).getByRole('button', { name: /\+ 1-mile walk/ })).toBeEnabled()
+  })
+
   it('keeps the equipment on hand in Settings, for the WOD bank', async () => {
     const user = userEvent.setup()
     const calls = stubApi({

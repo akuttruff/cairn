@@ -373,6 +373,8 @@ interface DayBoxesProps {
   /** What the day had, for its label: "2 sits, 50 min". */
   describe: (d: DaySummary) => string
   onSelectDay: (date: string) => void
+  /** Shade a holiday with nothing done as a day off, not a miss (meditation, dog walks). */
+  holidays?: boolean
 }
 
 /**
@@ -381,7 +383,7 @@ interface DayBoxesProps {
  * there (one sit of two), and empty otherwise; days still ahead are drawn faint,
  * so an unfilled future isn't read as a miss. Tap a box to open that day.
  */
-function DayBoxes({ kind, days, today, state, describe, onSelectDay }: DayBoxesProps) {
+function DayBoxes({ kind, days, today, state, describe, onSelectDay, holidays = false }: DayBoxesProps) {
   const first = days.length ? weekdayIndex(days[0]!.date) : 0
   const lead = first
   const heads = WEEKDAYS
@@ -392,12 +394,13 @@ function DayBoxes({ kind, days, today, state, describe, onSelectDay }: DayBoxesP
       {days.map((d) => {
         const future = d.date > today
         const s = future ? 'empty' : state(d)
-        const label = `${d.date}: ${future ? 'still ahead' : describe(d)}`
+        const off = holidays && d.holiday && !future && s === 'empty'
+        const label = `${d.date}: ${future ? 'still ahead' : off ? 'holiday, not tracked' : describe(d)}`
         return (
           <button
             key={d.date}
             type="button"
-            className={`day-box ${s}${future ? ' future' : ''}${d.date === today ? ' today' : ''}`}
+            className={`day-box ${s}${off ? ' holiday' : ''}${future ? ' future' : ''}${d.date === today ? ' today' : ''}`}
             onClick={() => onSelectDay(d.date)}
             aria-label={label}
             title={label}
@@ -457,6 +460,7 @@ export default function RangeSummary({ view, onSelectDay, part = 'nutrition', wo
         </div>
         <DayBoxes
           kind="meditation"
+          holidays
           days={days}
           today={today}
           state={meditationState}
@@ -482,6 +486,7 @@ export default function RangeSummary({ view, onSelectDay, part = 'nutrition', wo
         </div>
         <DayBoxes
           kind="dog"
+          holidays
           days={days}
           today={today}
           // Every walk is a full box; some but not all of them, half.

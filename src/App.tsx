@@ -195,8 +195,8 @@ export default function App() {
                 />
                 <WaterTracker date={day.date} water={view.water} onLogged={refresh} />
                 <AlcoholTracker date={day.date} alcohol={view.alcohol} onLogged={refresh} />
-                <MeditationTracker date={day.date} meditation={view.meditation} onLogged={refresh} />
-                <DogWalkTracker date={day.date} dog={view.dog} onLogged={refresh} />
+                <MeditationTracker date={day.date} meditation={view.meditation} holiday={view.holiday} onLogged={refresh} />
+                <DogWalkTracker date={day.date} dog={view.dog} holiday={view.holiday} onLogged={refresh} />
                 <MealList
                   entries={view.entries}
                   yesterday={view.yesterday}

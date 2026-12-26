@@ -234,6 +234,10 @@ button:disabled { opacity: 0.45; cursor: default; }
   padding: 16px;
   margin-bottom: 18px;
 }
+/* Dog walks and meditation on a holiday with nothing logged: hatched, so it reads as untracked, not missed. */
+.water-card.untracked { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--line) 22%, var(--bg-raised)) 0 6px, var(--bg-raised) 6px 14px); border-style: dashed; }
+.water-card.untracked .water-num, .water-card.untracked .bar { opacity: 0.4; }
+.water-card.untracked .water-bottles { color: var(--amber); }
 .water-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; }
 .water-label { font-size: 12px; color: var(--paper-dim); font-family: var(--mono); text-transform: uppercase; letter-spacing: 0.04em; }
 .water-num { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -316,6 +320,8 @@ button:disabled { opacity: 0.45; cursor: default; }
 /* Half done (one sit of two): split corner to corner, so it reads as half at a glance. */
 .day-box.half { background: linear-gradient(135deg, var(--box) 50%, transparent 50%); }
 .day-box.future { border-style: dashed; opacity: 0.35; }
+/* A holiday with nothing done: shaded out, a day off rather than a miss. */
+.day-box.holiday { border-style: dashed; background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--line) 70%, transparent) 0 2px, transparent 2px 6px); }
 .day-box.today { outline: 2px solid var(--paper); outline-offset: 1px; }
 .day-box-num { font-family: var(--mono); font-size: 9px; line-height: 1; padding: 0 3px 3px 0; color: var(--paper-dim); }
 .day-box.full .day-box-num { color: var(--bg); }

@@ -10,10 +10,12 @@ interface MeditationTrackerProps {
   date: string
   meditation: DayView['meditation']
   onLogged: () => void
+  /** A holiday: shaded and not counted, so an empty card reads as a day off, not a miss. Logging still works. */
+  holiday?: boolean
 }
 
 /** The day's minutes against the daily goal, logged a sit at a time -- like water, bottle by bottle. */
-export default function MeditationTracker({ date, meditation, onLogged }: MeditationTrackerProps) {
+export default function MeditationTracker({ date, meditation, onLogged, holiday = false }: MeditationTrackerProps) {
   const pct = meditation.goal > 0 ? Math.max(0, Math.min(1, meditation.minutes / meditation.goal)) * 100 : 0
   const sits = meditation.sessions.length
   // The goal is kept in minutes (Settings); every sit is SIT_MINUTES, so it reads as a count of sits.
@@ -40,7 +42,7 @@ export default function MeditationTracker({ date, meditation, onLogged }: Medita
   }
 
   return (
-    <section className="water-card meditation-card" aria-label="Meditation">
+    <section className={`water-card meditation-card${holiday && !meditation.minutes ? ' untracked' : ''}`} aria-label="Meditation">
       <div className="water-head">
         <span className="water-label">Meditation</span>
         <span className="water-num">
@@ -58,7 +60,7 @@ export default function MeditationTracker({ date, meditation, onLogged }: Medita
       >
         <div className="bar-fill" style={{ width: `${pct}%` }} />
       </div>
-      <div className="water-bottles">{meditation.minutes} of {meditation.goal} min</div>
+      <div className="water-bottles">{holiday && !meditation.minutes ? 'Holiday, not tracked' : `${meditation.minutes} of ${meditation.goal} min`}</div>
       <div className="water-actions">
         <button type="button" className="water-add meditation-add" onClick={() => void add()}>
           <Leaf size={14} aria-hidden="true" />

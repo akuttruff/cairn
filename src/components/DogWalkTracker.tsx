@@ -8,6 +8,8 @@ interface DogWalkTrackerProps {
   date: string
   dog: DayView['dog']
   onLogged: () => void
+  /** A holiday: shaded and not counted, so an empty card reads as a day off, not a miss. Logging still works. */
+  holiday?: boolean
 }
 
 
@@ -15,7 +17,7 @@ interface DogWalkTrackerProps {
  * The dog's walks today against the walks-per-day goal, one tap a walk --
  * like meditation, sit by sit. Each walk is the usual length from Settings.
  */
-export default function DogWalkTracker({ date, dog, onLogged }: DogWalkTrackerProps) {
+export default function DogWalkTracker({ date, dog, onLogged, holiday = false }: DogWalkTrackerProps) {
   const done = dog.walks.length
   const pct = dog.goal > 0 ? Math.max(0, Math.min(1, done / dog.goal)) * 100 : 0
 
@@ -40,7 +42,7 @@ export default function DogWalkTracker({ date, dog, onLogged }: DogWalkTrackerPr
   }
 
   return (
-    <section className="water-card dog-card" aria-label="Dog walks">
+    <section className={`water-card dog-card${holiday && !done ? ' untracked' : ''}`} aria-label="Dog walks">
       <div className="water-head">
         <span className="water-label">
           <Dog size={15} aria-hidden="true" className="dog-label-icon" />
@@ -61,7 +63,7 @@ export default function DogWalkTracker({ date, dog, onLogged }: DogWalkTrackerPr
       >
         <div className="bar-fill" style={{ width: `${pct}%` }} />
       </div>
-      <div className="water-bottles">{done ? `${milesLabel(dog.miles)} today` : 'No walks yet today'}</div>
+      <div className="water-bottles">{done ? `${milesLabel(dog.miles)} today` : holiday ? 'Holiday, not tracked' : 'No walks yet today'}</div>
       <div className="water-actions">
         <button type="button" className="water-add dog-add" onClick={() => void add()}>
           <PawPrint size={14} aria-hidden="true" />

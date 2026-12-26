@@ -336,6 +336,11 @@ describe('streakThrough', () => {
   it('is zero when the most recent day had nothing', () => {
     expect(streakThrough(days, sat, '2026-10-03')).toBe(0)
   })
+
+  it('passes over a holiday with nothing logged, neither breaking the streak nor adding to it', () => {
+    expect(streakThrough(days, sat, '2026-10-03', (d) => d.date === '2026-10-03')).toBe(3)
+    expect(streakThrough(days, sat, '2026-10-02', (d) => d.date === '2026-09-29')).toBe(4)
+  })
 })
 
 describe('dates', () => {
