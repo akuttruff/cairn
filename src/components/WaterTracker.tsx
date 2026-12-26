@@ -45,7 +45,7 @@ export default function WaterTracker({ date, water, onLogged, holiday = false }:
   }
 
   return (
-    <section className={`water-card${holiday && !water.ounces ? ' untracked' : ''}`} aria-label="Water">
+    <section className={`water-card${holiday ? ' untracked' : ''}`} aria-label="Water">
       <div className="water-head">
         <span className="water-label">Water</span>
         <span className="water-num">
@@ -63,7 +63,7 @@ export default function WaterTracker({ date, water, onLogged, holiday = false }:
       >
         <div className="bar-fill" style={{ width: `${pct}%` }} />
       </div>
-      <div className="water-bottles">{holiday && !water.ounces ? 'Holiday, not tracked' : <>{drunk} · {left ? `${left} oz to go` : 'goal met'}</>}</div>
+      <div className="water-bottles">{holiday ? `Holiday, not tracked${water.ounces ? ` · ${Math.round(water.ounces)} oz logged, not counted` : ''}` : <>{drunk} · {left ? `${left} oz to go` : 'goal met'}</>}</div>
       <div className="water-actions">
         <button type="button" className="water-add drink-add" onClick={() => void add(BOTTLE_OUNCES, 'water')}>
           <Droplets size={15} aria-hidden="true" />

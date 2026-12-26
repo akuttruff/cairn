@@ -1279,16 +1279,20 @@ describe('ranges', () => {
     expect(range.averages.carbs).toBe(26.9)
   })
 
-  it('leaves a holiday with no water or meditation out of those averages, as untracked rather than zero', () => {
+  it("leaves a holiday's water, meditation and dog walks out of their numbers, even what was logged by accident", () => {
     store.addWater(D1, 40)
     store.addWater(D3, 60)
     store.setHoliday(D2, true)
     expect(store.getRange(D1, D3).water.average).toBe(50)
-    store.addWater(D2, 20) // logged on the holiday after all: it counts
-    expect(store.getRange(D1, D3).water.average).toBe(40)
+    store.addWater(D2, 20) // logged on the holiday by accident: still untracked
+    store.addDogWalk({ date: D2 })
+    store.addDogWalk({ date: D3 })
+    const range = store.getRange(D1, D3)
+    expect(range.water).toMatchObject({ total: 100, average: 50, of: 2 })
+    expect(range.dog).toMatchObject({ walks: 1, days: 1, of: 1 })
   })
 
-  it('leaves a holiday out of the food totals, averages and scores, but still counts its water', () => {
+  it('leaves a holiday out of the food totals, averages and scores, and its water too', () => {
     store.addEntry(banana({ date: D1 })) // 105 kcal
     store.addEntry(banana({ date: D2, grams: 1180 })) // 1050 kcal: the feast
     store.addEntry(banana({ date: D3, grams: 236 })) // 210 kcal
@@ -1303,7 +1307,7 @@ describe('ranges', () => {
     expect(range.totals.calories).toBeCloseTo(315, 0)
     expect(range.averages.calories).toBeCloseTo(157.5, 1)
     expect(range.scorecard.protein.of).toBe(2)
-    expect(range.water.total).toBe(40)
+    expect(range.water.total).toBe(0)
 
     store.setHoliday(D2, false)
     store.setHoliday(D2, false) // already off: harmless

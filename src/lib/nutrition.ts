@@ -322,15 +322,15 @@ export function scoreDogWalks(days: Pick<DaySummary, 'dogWalks'>[], goal: number
  * How many days in a row, counting back from `through` (the range's end,
  * or today if that comes first -- days still ahead can't break a streak),
  * had something logged. Zero when the most recent day didn't. A day `off`
- * (a holiday) with nothing logged is passed over: it neither breaks the
- * streak nor adds to it.
+ * (a holiday) is passed over, whatever was logged on it: it neither breaks
+ * the streak nor adds to it.
  */
 export function streakThrough<T extends { date: string }>(days: T[], logged: (d: T) => boolean, through: string, off?: (d: T) => boolean): number {
   let n = 0
   for (let i = days.length - 1; i >= 0; i--) {
     const d = days[i]!
     if (d.date > through) continue
-    if (!logged(d) && off?.(d)) continue
+    if (off?.(d)) continue
     if (!logged(d)) break
     n++
   }

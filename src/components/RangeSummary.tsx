@@ -37,7 +37,7 @@ interface Series {
   logged: (d: DaySummary) => boolean
   met: (value: number, goal: MacroRange) => boolean
   format: (value: number) => string
-  /** Food: a holiday's value is drawn apart and not judged. Water is judged only once some is logged. */
+  /** Food: a holiday's value is drawn apart and not judged (water's too, the same way). */
   food: boolean
   /** The range's average, for the chart's header. */
   average: (view: RangeView) => number
@@ -94,7 +94,7 @@ const VERDICT: Record<DayState, string> = {
 
 function dayState(series: Series, d: DaySummary, today: string): DayState {
   if (d.date > today) return 'future'
-  if (d.holiday && (series.food || !series.logged(d))) return 'holiday'
+  if (d.holiday) return 'holiday'
   if (!series.logged(d)) return 'unlogged'
   const goal = series.goal(d)
   if (!goal) return 'logged'
@@ -373,7 +373,7 @@ interface DayBoxesProps {
   /** What the day had, for its label: "2 sits, 50 min". */
   describe: (d: DaySummary) => string
   onSelectDay: (date: string) => void
-  /** A day off with nothing done (a holiday, a rest day): what it says, so the box is shaded as untracked, not missed. */
+  /** A day off (a holiday, a rest day with nothing done): what it says, so the box is shaded as untracked, not missed or done. */
   off?: (d: DaySummary) => string | null
 }
 
@@ -395,13 +395,13 @@ function DayBoxes({ kind, days, today, state, describe, onSelectDay, off }: DayB
         const future = d.date > today
         const s = future ? 'empty' : state(d)
         // Shaded ahead of time too, so a coming rest day shows as one.
-        const why = s === 'empty' ? off?.(d) ?? null : null
+        const why = off?.(d) ?? null
         const label = `${d.date}: ${why ?? (future ? 'still ahead' : describe(d))}`
         return (
           <button
             key={d.date}
             type="button"
-            className={`day-box ${s}${why ? ' off' : ''}${future ? ' future' : ''}${d.date === today ? ' today' : ''}`}
+            className={`day-box ${why ? 'empty off' : s}${future ? ' future' : ''}${d.date === today ? ' today' : ''}`}
             onClick={() => onSelectDay(d.date)}
             aria-label={label}
             title={label}
@@ -440,7 +440,8 @@ export default function RangeSummary({ view, onSelectDay, part = 'nutrition', wo
   const meditationState = (d: DaySummary): BoxState =>
     meditationMet(d.meditationMinutes, d.goals.meditationMinutes) ? 'full' : d.meditationMinutes > 0 ? 'half' : 'empty'
   const workedOutDays = days.filter((d) => d.date <= today && workoutState(d) === 'full').length
-  const elapsedDays = days.filter((d) => d.date <= today).length
+  // A rest day isn't one to work out on, so it isn't counted against you -- unless you did anyway.
+  const trainingDays = days.filter((d) => d.date <= today && (!d.rest || d.workouts > 0)).length
   const drankKinds = ALCOHOL_KINDS.filter((k) => alcohol.byKind[k] > 0)
   const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`
   const unloggedWater = totalDays - water.of
@@ -594,11 +595,11 @@ export default function RangeSummary({ view, onSelectDay, part = 'nutrition', wo
           days={days}
           today={today}
           state={workoutState}
-          off={(d) => (d.rest ? 'rest day' : null)}
+          off={(d) => (d.rest && !d.workouts ? 'rest day' : null)}
           describe={(d) => (d.workouts ? `${plural(d.workouts, 'workout')}` : 'no workout')}
           onSelectDay={onSelectDay}
         />
-        <div className="water-bottles">Worked out {workedOutDays} of {plural(elapsedDays, 'day')} so far</div>
+        <div className="water-bottles">Worked out {workedOutDays} of {plural(trainingDays, 'training day')} so far</div>
         {/* Each activity against its goal for the range (from each week's own plan). */}
         <ul className="plan-list range-plan" aria-label="Workouts by activity">
           {workoutKinds.map((k) => {

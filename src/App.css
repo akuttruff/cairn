@@ -234,7 +234,7 @@ button:disabled { opacity: 0.45; cursor: default; }
   padding: 16px;
   margin-bottom: 18px;
 }
-/* Dog walks and meditation on a holiday with nothing logged: hatched, so it reads as untracked, not missed. */
+/* Water, dog walks and meditation on a holiday: hatched, so it reads as untracked, not missed. Undo stays, for a stray log. */
 .water-card.untracked { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--line) 22%, var(--bg-raised)) 0 6px, var(--bg-raised) 6px 14px); border-style: dashed; }
 .water-card.untracked .water-num, .water-card.untracked .bar { opacity: 0.4; }
 .water-card.untracked .water-bottles { color: var(--amber); }

@@ -42,7 +42,7 @@ export default function MeditationTracker({ date, meditation, onLogged, holiday 
   }
 
   return (
-    <section className={`water-card meditation-card${holiday && !meditation.minutes ? ' untracked' : ''}`} aria-label="Meditation">
+    <section className={`water-card meditation-card${holiday ? ' untracked' : ''}`} aria-label="Meditation">
       <div className="water-head">
         <span className="water-label">Meditation</span>
         <span className="water-num">
@@ -60,7 +60,7 @@ export default function MeditationTracker({ date, meditation, onLogged, holiday 
       >
         <div className="bar-fill" style={{ width: `${pct}%` }} />
       </div>
-      <div className="water-bottles">{holiday && !meditation.minutes ? 'Holiday, not tracked' : `${meditation.minutes} of ${meditation.goal} min`}</div>
+      <div className="water-bottles">{holiday ? `Holiday, not tracked${meditation.minutes ? ` · ${meditation.minutes} min logged, not counted` : ''}` : `${meditation.minutes} of ${meditation.goal} min`}</div>
       <div className="water-actions">
         <button type="button" className="water-add meditation-add" onClick={() => void add()}>
           <Leaf size={14} aria-hidden="true" />

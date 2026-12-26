@@ -42,7 +42,7 @@ export default function DogWalkTracker({ date, dog, onLogged, holiday = false }:
   }
 
   return (
-    <section className={`water-card dog-card${holiday && !done ? ' untracked' : ''}`} aria-label="Dog walks">
+    <section className={`water-card dog-card${holiday ? ' untracked' : ''}`} aria-label="Dog walks">
       <div className="water-head">
         <span className="water-label">
           <Dog size={15} aria-hidden="true" className="dog-label-icon" />
@@ -63,7 +63,7 @@ export default function DogWalkTracker({ date, dog, onLogged, holiday = false }:
       >
         <div className="bar-fill" style={{ width: `${pct}%` }} />
       </div>
-      <div className="water-bottles">{done ? `${milesLabel(dog.miles)} today` : holiday ? 'Holiday, not tracked' : 'No walks yet today'}</div>
+      <div className="water-bottles">{holiday ? `Holiday, not tracked${done ? ` · ${done} ${done === 1 ? 'walk' : 'walks'} logged, not counted` : ''}` : done ? `${milesLabel(dog.miles)} today` : 'No walks yet today'}</div>
       <div className="water-actions">
         <button type="button" className="water-add dog-add" onClick={() => void add()}>
           <PawPrint size={14} aria-hidden="true" />

@@ -1094,6 +1094,20 @@ describe('App', () => {
     expect(within(dog).getByRole('button', { name: /\+ 1-mile walk/ })).toBeEnabled()
   })
 
+  it('keeps a holiday hatched even with a walk logged by accident, and lets it be undone', async () => {
+    stubApi({
+      [`GET /api/day/${TODAY}`]: day([], {
+        holiday: true,
+        dog: { walks: [{ id: 'd1', date: TODAY, miles: 1, createdAt: 1 }], miles: 1, goal: 2, walkMiles: 1, lastLogId: 'd1' },
+      }),
+    })
+    render(<App />)
+    const dog = await screen.findByRole('region', { name: 'Dog walks' })
+    expect(dog).toHaveClass('untracked')
+    expect(within(dog).getByText('Holiday, not tracked · 1 walk logged, not counted')).toBeInTheDocument()
+    expect(within(dog).getByRole('button', { name: 'Undo' })).toBeInTheDocument()
+  })
+
   it('keeps the equipment on hand in Settings, for the WOD bank', async () => {
     const user = userEvent.setup()
     const calls = stubApi({
@@ -2216,7 +2230,7 @@ describe('App', () => {
       expect(within(workouts).queryByRole('progressbar')).not.toBeInTheDocument()
       expect(within(workouts).getByRole('button', { name: `${start}: 2 workouts` })).toHaveClass('full')
       expect(within(workouts).getByRole('button', { name: `${addDays(start, 1)}: no workout` })).toHaveClass('empty')
-      expect(within(workouts).getByText('Worked out 2 of 7 days so far')).toBeInTheDocument()
+      expect(within(workouts).getByText('Worked out 2 of 7 training days so far')).toBeInTheDocument()
       // Each activity against its goal for the week, planned or not.
       expect(within(workouts).getByText('3 of 9')).toBeInTheDocument()
       const byActivity = within(workouts).getByRole('list', { name: 'Workouts by activity' })

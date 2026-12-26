@@ -354,8 +354,9 @@ export class Store {
 
     const totalDays = days.length
     // Holidays keep their food out of the range's food numbers: totals, averages and goal scores.
-    // Water, drinks, workouts and the rest still count -- the day happened -- except that a holiday
-    // with no water or meditation logged is left untracked for those, not counted as zero.
+    // Drinks and workouts still count -- the day happened. Water, meditation and dog walks don't:
+    // a holiday is untracked for them, so whatever was logged on one is left out of their numbers.
+    const tracked = days.filter((d) => !d.holiday)
     const foodDays = days.filter((d) => !d.holiday)
     const loggedDays = foodDays.filter((d) => d.entryCount > 0).length
     const totals = { calories: 0, protein: 0, fat: 0, carbs: 0, fiber: 0 }
@@ -378,7 +379,7 @@ export class Store {
       for (const key of NUTRIENTS) averages[key] = round1(loggedBasis.reduce((s, d) => s + d.totals[key], 0) / loggedBasis.length)
     }
 
-    const waterTotal = days.reduce((sum, d) => sum + d.water, 0)
+    const waterTotal = tracked.reduce((sum, d) => sum + d.water, 0)
     const alcoholTotal = days.reduce((sum, d) => sum + d.alcohol, 0)
     const byKind = countByKind(alcoholRows)
 
@@ -389,21 +390,21 @@ export class Store {
     const goalShare = zeroByKind(kindIds)
     for (const d of days) for (const k of kindIds) goalShare[k] += (planOf(d.date)[k] ?? 0) / 7
     const goalByKind = Object.fromEntries(kindIds.map((k) => [k, Math.round(goalShare[k])])) as Record<WorkoutKind, number>
-    const meditationTotal = days.reduce((sum, d) => sum + d.meditationMinutes, 0)
+    const meditationTotal = tracked.reduce((sum, d) => sum + d.meditationMinutes, 0)
     // A streak runs up to today at the latest -- the days still ahead can't have broken it -- and a
     // today with nothing logged yet doesn't break it either: it counts back from yesterday until it does.
     const lastDay = end < today ? end : today
-    const todayStarted = days.some((d) => d.date === today && d.meditationMinutes > 0)
+    const todayStarted = tracked.some((d) => d.date === today && d.meditationMinutes > 0)
     const through = lastDay === today && !todayStarted ? addDays(today, -1) : lastDay
     // The same rule for the dog's streak: a today with no walk yet doesn't break it.
-    const dogToday = days.some((d) => d.date === today && d.dogWalks > 0)
+    const dogToday = tracked.some((d) => d.date === today && d.dogWalks > 0)
     const dogThrough = lastDay === today && !dogToday ? addDays(today, -1) : lastDay
 
     return {
       start, end, days, goals, scorecard: scoreDays(foodBasis),
       charts: this.getSettings().charts,
       totalDays, loggedDays, averagedDays: basis.length, holidayDays: holidays.size, totals, averages,
-      water: { total: round1(waterTotal), average: perOf(basis.filter((d) => !d.holiday || d.water > 0), (d) => d.water), ...scoreWater(basis, goals.water) }, // each day against its own goal (see scoreWater)
+      water: { total: round1(waterTotal), average: perOf(basis.filter((d) => !d.holiday), (d) => d.water), ...scoreWater(basis.filter((d) => !d.holiday), goals.water) }, // each day against its own goal (see scoreWater)
       alcohol: { total: alcoholTotal, average: per(basis.reduce((s, d) => s + d.alcohol, 0)), calories: alcoholCalories(byKind), byKind },
       workouts: {
         sessions: workoutRows.length,
@@ -416,16 +417,16 @@ export class Store {
       },
       meditation: {
         total: meditationTotal,
-        average: perOf(basis.filter((d) => !d.holiday || d.meditationMinutes > 0), (d) => d.meditationMinutes),
-        days: days.filter((d) => d.meditationMinutes > 0).length,
-        ...scoreMeditation(basis, goals.meditationMinutes),
+        average: perOf(basis.filter((d) => !d.holiday), (d) => d.meditationMinutes),
+        days: tracked.filter((d) => d.meditationMinutes > 0).length,
+        ...scoreMeditation(basis.filter((d) => !d.holiday), goals.meditationMinutes),
         streak: streakThrough(days, (d) => d.meditationMinutes > 0, through, (d) => d.holiday),
       },
       dog: {
-        walks: days.reduce((sum, d) => sum + d.dogWalks, 0),
-        miles: round1(days.reduce((sum, d) => sum + d.dogMiles, 0)),
-        days: days.filter((d) => d.dogWalks > 0).length,
-        ...scoreDogWalks(basis, goals.dogWalks),
+        walks: tracked.reduce((sum, d) => sum + d.dogWalks, 0),
+        miles: round1(tracked.reduce((sum, d) => sum + d.dogMiles, 0)),
+        days: tracked.filter((d) => d.dogWalks > 0).length,
+        ...scoreDogWalks(basis.filter((d) => !d.holiday), goals.dogWalks),
         streak: streakThrough(days, (d) => d.dogWalks > 0, dogThrough, (d) => d.holiday),
       },
       body: this.getBodyBetween(start, end),

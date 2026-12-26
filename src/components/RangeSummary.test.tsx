@@ -86,8 +86,8 @@ describe('RangeSummary holidays', () => {
     render(<RangeSummary view={{ ...base, days, holidayDays: 1 }} onSelectDay={onSelectDay} />)
     const feast = addDays(monday, 3)
     expect(screen.getAllByRole('button', { name: `${feast}: 3200 kcal, holiday, not counted` })).toHaveLength(1)
-    // Water is still judged that day.
-    expect(screen.getByRole('button', { name: `${feast}: 50 oz, goal missed` })).toBeInTheDocument()
+    // Water isn't judged that day either: a holiday is untracked.
+    expect(screen.getByRole('button', { name: `${feast}: 50 oz, holiday, not counted` })).toBeInTheDocument()
     expect(screen.getByText(/1 holiday left out/)).toBeInTheDocument()
   })
 })
@@ -267,10 +267,12 @@ describe('RangeSummary Monday-first alignment', () => {
     view.days[3]!.rest = true
     view.days[3]!.workouts = 1 // worked out on a rest day anyway: a done day, not shaded
     view.days[2]!.holiday = true
+    view.days[2]!.dogWalks = 2 // logged on the holiday by accident: still shaded
     render(<RangeSummary view={view} part="train" onSelectDay={onSelectDay} />)
     const offIn = (name: string) => Array.from(screen.getByLabelText(name).querySelectorAll('.day-box.off')).map((b) => b.getAttribute('aria-label'))
     expect(offIn('Workouts')).toEqual([`${view.days[1]!.date}: rest day`, `${view.days[6]!.date}: rest day`])
     expect(offIn('Meditation')).toEqual([`${view.days[2]!.date}: holiday, not tracked`])
+    expect(offIn('Dog walks')).toEqual([`${view.days[2]!.date}: holiday, not tracked`])
   })
 
   it('DayBoxes headers are Monday-first (M T W T F S S), not Sunday-first', () => {
