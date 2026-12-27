@@ -1,5 +1,5 @@
 import type {
-  DayCopy, DayView, Entry, Food, Goals, LabelReading, Meal, MealPreset, MealPresetItem, NewEntry, Nutrients, PublicSettings, RangeNotes, RangeView, Serving,
+  DayCopy, DayView, Entry, Food, Goals, LabelReading, Meal, RecipeReading, MealPreset, MealPresetItem, NewEntry, Nutrients, PublicSettings, RangeNotes, RangeView, Serving,
   AlcoholKind, AlcoholLog, AppIcon, ChartKey, CoachMessage, CoachStatus, Drink, Equipment, GenerateStatus, Lift, ProgressSeries, SchemaOverview, SchemaSummary, TrainingDay, WaterLog, LmModelOption, MeditationLog, DogWalkLog, WorkoutKindDef, WorkoutPlan,
 } from '../types.ts'
 import { noReply, reachFetch } from './reach.ts'
@@ -131,6 +131,8 @@ export const api = {
   removeAdjustment: (id: string) => request<{ ok: true }>('DELETE', `/api/training/overrides/${encodeURIComponent(id)}`),
   /** Read a photographed nutrition label (a JPEG/PNG/WebP data URL) into the Manual tab's fields. Seconds, once the model is loaded. */
   readLabel: (image: string) => request<{ reading: LabelReading }>('POST', '/api/label', { image }),
+  /** A recipe photo, read into ingredients with weights and USDA matches, for the Recipe tab to check. */
+  readRecipe: (image: string) => request<{ reading: RecipeReading }>('POST', '/api/recipe', { image }),
   /** LLMs LM Studio has downloaded, for the model picker. `error` says why the list is empty. */
   lmModels: () => request<{ models: LmModelOption[]; error: string | null }>('GET', '/api/lm-models'),
   /** `refresh` skips the cached answer and runs a fresh lookup. */

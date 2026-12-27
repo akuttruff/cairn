@@ -13,10 +13,11 @@ import { fingerprint, writeNotes } from './notes.ts'
 import { energyFingerprint, writeRanges } from './energy.ts'
 import { mondayOf } from '../src/lib/nutrition.ts'
 import { LABEL_MAX_BYTES, isImageDataUrl, readLabel } from './label.ts'
+import { readRecipe } from './recipe.ts'
 import { generateSchema } from './training-gen.ts'
 import { addOptionalSession, applyProposal, COACH_TIMEOUT_MS, coachReply, undoProposal, warmCoach } from './training-chat.ts'
 import type { SearchResult } from './foods.ts'
-import type { CoachStatus, GenerateStatus, RangeNotes, Serving } from '../src/types.ts'
+import type { CoachStatus, Food, GenerateStatus, RangeNotes, Serving } from '../src/types.ts'
 
 type Middleware = (req: IncomingMessage, res: ServerResponse, next: () => void) => void
 
@@ -385,6 +386,25 @@ export function createApi(options: ApiOptions = {}) {
       readingLabel = true
       try {
         return json(res, 200, { reading: await readLabel(image, store.getSettings(), fetchImpl, clientGone(res)) })
+      } catch (err) {
+        return json(res, 502, { error: (err as Error).message })
+      } finally {
+        readingLabel = false
+      }
+    }
+
+    // A photographed recipe: the vision model lists its ingredients with weights, each is matched
+    // in USDA, and the Recipe tab shows it all for checking before it's saved. Shares the label's
+    // turn at the vision model.
+    if (p === '/api/recipe' && method === 'POST') {
+      const { image } = await readBody(req, LABEL_MAX_BYTES + 100) as { image?: unknown }
+      if (!isImageDataUrl(image)) throw new ValidationError('send the recipe as a JPEG, PNG or WebP data URL')
+      if (readingLabel) return json(res, 409, { error: 'Already reading a picture.' })
+      readingLabel = true
+      try {
+        const settings = store.getSettings()
+        const search = async (q: string): Promise<Food[]> => store.withSavedCopies((await searchFoods(q, settings.usdaApiKey, searchCache, fetchImpl)).usda)
+        return json(res, 200, { reading: await readRecipe(image, settings, search, fetchImpl, clientGone(res)) })
       } catch (err) {
         return json(res, 502, { error: (err as Error).message })
       } finally {

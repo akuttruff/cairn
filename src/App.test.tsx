@@ -639,6 +639,45 @@ describe('App', () => {
     expect(calls.find((c) => c.url === '/api/entries')!.body).toMatchObject({ name: 'Pancake mix', grams: 53, foodId: 'custom:1', source: 'custom' })
   })
 
+  it('reads a recipe into ingredients to check, then saves it to My foods and logs a serving', async () => {
+    const user = userEvent.setup()
+    const oats = { id: 'usda:1', name: 'Oats', source: 'usda', per100g: { calories: 380, protein: 13, fat: 7, carbs: 68, fiber: 10 } }
+    const whole = { id: 'usda:2', name: 'Milk, whole', source: 'usda', per100g: { calories: 60, protein: 3.2, fat: 3.3, carbs: 4.8, fiber: null } }
+    const skim = { id: 'usda:3', name: 'Milk, skim', source: 'usda', per100g: { calories: 34, protein: 3.4, fat: 0.1, carbs: 5, fiber: null } }
+    const reading = {
+      name: 'Overnight oats', servings: 2, model: 'eyes',
+      ingredients: [
+        { text: '1 cup oats', query: 'rolled oats', grams: 80, matches: [oats] },
+        { text: '2 cups milk', query: 'milk', grams: 480, matches: [whole, skim] },
+        { text: 'salt to taste', query: 'salt', grams: null, matches: [] },
+      ],
+    }
+    const calls = stubApi({
+      [`GET /api/day/${TODAY}`]: day([]), 'POST /api/recipe': { reading },
+      'POST /api/foods': { id: 'custom:9', name: 'Overnight oats', source: 'custom' }, 'POST /api/entries': entry(),
+    })
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: 'Add food' }))
+    await user.click(await screen.findByRole('tab', { name: 'Recipe' }))
+    await user.upload(screen.getByLabelText('Recipe picture'), new File(['x'], 'recipe.jpg', { type: 'image/jpeg' }))
+
+    expect(await screen.findByText(/Read by eyes\. The weights are its estimates/)).toBeInTheDocument()
+    expect(screen.getByLabelText('Name')).toHaveValue('Overnight oats')
+    expect(screen.getByLabelText('Servings')).toHaveValue('2')
+    expect(screen.getByLabelText('Recipe total')).toHaveTextContent('Whole recipe (560 g, 2 of 3 ingredients): 592 kcal')
+    // Skim, not whole: the total follows.
+    await user.selectOptions(screen.getByLabelText('Match for 2 cups milk'), 'Milk, skim')
+    expect(screen.getByLabelText('Recipe total')).toHaveTextContent('Whole recipe (560 g, 2 of 3 ingredients): 467 kcal')
+    expect(screen.getByLabelText('Recipe total')).toHaveTextContent('Each of 2 servings (280 g): 234 kcal')
+
+    await user.click(screen.getByRole('button', { name: 'Save and log 1 serving' }))
+    await waitFor(() => expect(calls.some((c) => c.url === '/api/entries' && c.method === 'POST')).toBe(true))
+    expect(calls.find((c) => c.url === '/api/foods' && c.method === 'POST')!.body).toMatchObject({
+      name: 'Overnight oats', source: 'custom', servings: [{ label: '1 serving', grams: 280 }],
+    })
+    expect(calls.find((c) => c.url === '/api/entries')!.body).toMatchObject({ name: 'Overnight oats', grams: 280, foodId: 'custom:9', source: 'custom' })
+  })
+
   it('says why a label could not be read, and leaves the form as it was', async () => {
     const user = userEvent.setup()
     stubApi({ [`GET /api/day/${TODAY}`]: day([]) })

@@ -609,6 +609,28 @@ export interface LabelReading {
   model: string
 }
 
+/** One ingredient of a photographed recipe, matched for checking (see server/recipe.ts). */
+export interface RecipeIngredient {
+  /** The line as the recipe has it: "2 cups rolled oats". */
+  text: string
+  /** What was searched for: "rolled oats". */
+  query: string
+  /** The weight used: the model's estimate from the amount; null when the recipe gives none. */
+  grams: number | null
+  /** USDA's generic foods for it, best first: the first is the match until another is picked. */
+  matches: Food[]
+}
+
+/** A recipe read from a photo: what the Recipe tab shows, to be put right and saved to My foods. */
+export interface RecipeReading {
+  name: string | null
+  /** How many it serves, if the recipe says. */
+  servings: number | null
+  ingredients: RecipeIngredient[]
+  note?: string
+  model: string
+}
+
 /**
  * Notes on a week or month, written by the local model from that range's
  * numbers. `stale` says the range's data has changed since they were written.

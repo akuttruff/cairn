@@ -8,10 +8,11 @@ import { MEALS } from '../types.ts'
 import type { Food, Meal, MealPreset, NewEntry } from '../types.ts'
 import { Amount } from './add/Amount.tsx'
 import { ManualTab } from './add/ManualTab.tsx'
+import { RecipeTab } from './add/RecipeTab.tsx'
 import { MineTab } from './add/MineTab.tsx'
 import { SearchTab } from './add/SearchTab.tsx'
 
-type Tab = 'search' | 'mine' | 'manual'
+type Tab = 'search' | 'mine' | 'manual' | 'recipe'
 
 interface AddSheetProps {
   open: boolean
@@ -83,7 +84,7 @@ function AddBody({ open, date, meal: initialMeal, onClose, onLogged }: Omit<AddS
             : (
               <>
                 <div className="tabs" role="tablist">
-                  {(['mine', 'search', 'manual'] as const).map((t) => (
+                  {(['mine', 'search', 'manual', 'recipe'] as const).map((t) => (
                     <button
                       key={t}
                       type="button"
@@ -92,13 +93,14 @@ function AddBody({ open, date, meal: initialMeal, onClose, onLogged }: Omit<AddS
                       className={tab === t ? 'active' : ''}
                       onClick={() => setTab(t)}
                     >
-                      {t === 'search' ? 'Search' : t === 'mine' ? 'My foods' : 'Manual'}
+                      {t === 'search' ? 'Search' : t === 'mine' ? 'My foods' : t === 'manual' ? 'Manual' : 'Recipe'}
                     </button>
                   ))}
                 </div>
                 {tab === 'search' && <SearchTab open={open} onPick={setPicked} />}
                 {tab === 'mine' && <MineTab onPick={setPicked} onApplyMeal={applyMeal} />}
                 {tab === 'manual' && <ManualTab onLog={log} onSaved={() => setTab('mine')} />}
+                {tab === 'recipe' && <RecipeTab onLog={log} onSaved={() => setTab('mine')} />}
               </>
             )}
     </>
