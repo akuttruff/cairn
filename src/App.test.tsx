@@ -2212,7 +2212,8 @@ describe('App', () => {
       await user.click(await screen.findByRole('tab', { name: 'Month' }))
       const third = addDays(monthStart, 2)
       const point = await screen.findByRole('button', { name: `${third}: 1900 kcal, logged` })
-      expect(point.querySelector('.range-dot')).not.toBeNull() // a month is points on a line, not bars
+      expect(point.querySelector('.range-bar')).not.toBeNull() // a month is bars too, without printed values
+      expect(point.querySelector('.range-val')).toBeNull()
       expect(screen.getByText('avg 1900 kcal')).toBeInTheDocument()
       await user.click(point)
       // Every chart's header now reads that day; nothing has navigated yet.

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { ALCOHOL_KINDS, DEFAULT_CHARTS, GOAL_NUTRIENTS } from '../types.ts'
-import { ENERGY_SHORT, LABELS, energyPlace, UNITS, dogWalksMet, goalDirection, goalMet, goalRangeFor, hasGoal, inPlace, localDate, whereIn, meditationMet, progress, waterMet } from '../lib/nutrition.ts'
+import { ENERGY_SHORT, LABELS, addDays, energyPlace, mondayOf, UNITS, dogWalksMet, goalDirection, goalMet, goalRangeFor, hasGoal, inPlace, localDate, whereIn, meditationMet, progress, waterMet } from '../lib/nutrition.ts'
 import RangeNotes from './RangeNotes.tsx'
 import { fmt, milesLabel } from '../lib/format.ts'
 import { kindView } from '../lib/workoutIcons.ts'
@@ -9,7 +9,7 @@ import { SIT_MINUTES } from './MeditationTracker.tsx'
 import { BodyRangeCard } from './BodyCard.tsx'
 import { api } from '../lib/api.ts'
 import { ENERGY_BANDS } from '../types.ts'
-import type { ChartKey, DaySummary, EnergyRanges, MacroRange, NutrientKey, RangeView } from '../types.ts'
+import type { ChartKey, DaySummary, EnergyPlace, EnergyRanges, MacroRange, NutrientKey, RangeView } from '../types.ts'
 
 interface RangeSummaryProps {
   view: RangeView
@@ -106,6 +106,32 @@ function dayState(series: Series, d: DaySummary, today: string): DayState {
   return met ? 'met' : 'missed'
 }
 
+/** A month chart's scale: round steps from zero, three or four of them, the last at or above `max`. */
+function axisTicks(max: number): number[] {
+  const rough = max / 4
+  const power = 10 ** Math.floor(Math.log10(rough))
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * power).find((v) => v >= rough)!
+  return Array.from({ length: Math.ceil(max / step) + 1 }, (_, i) => i * step)
+}
+
+/**
+ * Which days a month's charts name: each Monday, the 1st, and today. Today
+ * wins over a neighbor it would run into, and a Monday over the 1st.
+ */
+function monthLabels(days: DaySummary[], today: string): Set<number> {
+  const CLEAR = 3
+  const now = days.findIndex((d) => d.date === today)
+  const named = now >= 0 ? [now] : []
+  const offer = (i: number): void => { if (named.every((j) => Math.abs(i - j) >= CLEAR)) named.push(i) }
+  days.forEach((d, i) => { if (weekdayIndex(d.date) === 0) offer(i) })
+  offer(0)
+  return new Set(named)
+}
+
+/** "Mon 4" */
+const weekdayDate = (date: string): string =>
+  `${new Date(`${date}T00:00:00`).toLocaleDateString(undefined, { weekday: 'short' })} ${Number(date.slice(8, 10))}`
+
 /** "Oct 3" */
 const shortDate = (date: string): string =>
   new Date(`${date}T00:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
@@ -124,17 +150,20 @@ interface RangeChartProps {
 /**
  * One series, a column per day.
  *
- * A week is BARS with the value printed on each: seven separate totals,
- * each against its own day's goal. A month is a LINE, where the shape over
- * time is the point; it breaks at days with nothing logged and stops at
- * today, so a missing day never reads as a crash to zero, and a tap on a
- * day puts its numbers in the header.
+ * Both are BARS: separate daily totals, each against its own day's goal. A
+ * week prints the value on each. A month has no room for that, so it has a
+ * labeled scale and gridlines instead, and a tap on a day puts its numbers in
+ * the header. Days with nothing logged, and days still ahead, are left empty.
  *
  * Both draw the goal the same way: a line at the day's target, and a
  * faint band on the side of it that counts as
  * good -- below a max, above a min, between the two lines of a calorie range -- so a bar or point inside the band is
  * a hit at a glance. Hits take the series colour; misses are rust, like an
  * over-the-max bar in Day view.
+ *
+ * A week of calories with the model's ranges is the exception: it zooms to the
+ * ranges, so it is dots joined by a line. A month keeps its bars, from zero,
+ * with the ranges shaded behind them up to the end of the current week.
  *
  * The band, goal line and connecting line are one SVG stretched over the
  * plot (viewBox 0-100, `preserveAspectRatio="none"`). Bars, dots and
@@ -145,36 +174,48 @@ interface RangeChartProps {
 function RangeChart({ series, view, today, selected, onPick, onRangesWritten }: RangeChartProps) {
   const { days } = view
   const n = days.length
-  const bars = n <= 7
+  const isWeek = n <= 7
   // Every goal is a floor: the good side is above it.
   const goalOf = (d: DaySummary): number => series.goal(d)?.min ?? 0
   const states = days.map((d) => dayState(series, d, today))
   const drawn = (s: DayState): boolean => s === 'met' || s === 'missed' || s === 'pending' || s === 'logged'
-  // Calories with the model's ranges: the scale zooms to the ranges and the days around them, so the bands
-  // are tall enough to read. A zoomed scale can't carry bars (a bar's length is its amount from zero), so a
-  // week is drawn as dots joined by a line too, each with its value.
+  // A week of calories with the model's ranges: the scale zooms to the ranges and the days around them, so the bands
+  // are tall enough to read. A zoomed scale can't carry bars (a bar's length is its amount from zero), so that
+  // week is drawn as dots joined by a line, each with its value. A month stays on a scale from zero, with bars.
   const energies = days.map((d) => series.energy?.(d) ?? null)
   const ranged = energies.some((e) => e !== null)
-  const dots = !bars || ranged
+  const dots = isWeek && ranged
+  const ticks = isWeek ? [] : axisTicks(Math.max(
+    // Room above the goal, so the good side of it always shows.
+    ...days.map((d) => goalOf(d) * 1.1),
+    ...days.map((d, i) => (drawn(states[i]!) ? series.value(d) : 0)),
+    ...energies.map((e) => e?.maintenance.max ?? 0),
+    1,
+  ))
   let lo = 0
   let hi: number
-  if (ranged) {
+  if (!isWeek) {
+    hi = ticks[ticks.length - 1]!
+  } else if (ranged) {
     const shown = [
       ...energies.flatMap((e) => (e ? [e.fastLoss.min, e.maintenance.max] : [])),
       ...days.filter((_, i) => drawn(states[i]!)).map((d) => series.value(d)),
     ]
     lo = Math.max(0, Math.floor((Math.min(...shown) - 150) / 100) * 100)
     // Room above the highest thing for a week's value labels.
-    hi = Math.ceil((Math.max(...shown) + (bars ? 250 : 150)) / 100) * 100
+    hi = Math.ceil((Math.max(...shown) + 250) / 100) * 100
   } else {
     // Headroom above the tallest thing, so a value label has somewhere to sit.
-    hi = Math.max(...days.map(goalOf), ...days.map((d) => series.value(d)), 1) * (bars ? 1.22 : 1.1)
+    hi = Math.max(...days.map(goalOf), ...days.map((d) => series.value(d)), 1) * 1.22
   }
   const slot = 100 / n
   const yPct = (value: number): number => Math.min(100, Math.max(0, ((value - lo) / (hi - lo)) * 100))
   // Consecutive days with the same ranges (a week, or weeks with the same plan) share one set of bands.
   const bandRuns: { from: number; to: number; e: EnergyRanges }[] = []
+  // A month's stop at the end of the current week: later weeks' ranges have no days to read against them yet.
+  const bandsEnd = addDays(mondayOf(today), 6)
   energies.forEach((e, i) => {
+    if (!isWeek && days[i]!.date > bandsEnd) return
     const last = bandRuns[bandRuns.length - 1]
     if (e && last && last.to === i - 1 && ENERGY_BANDS.every((b) => last.e[b].min === e[b].min && last.e[b].max === e[b].max)) last.to = i
     else if (e) bandRuns.push({ from: i, to: i, e })
@@ -194,20 +235,24 @@ function RangeChart({ series, view, today, selected, onPick, onRangesWritten }: 
   const picked = selected ? days.find((d) => d.date === selected) : undefined
   const pickedState = picked ? states[days.indexOf(picked)]! : null
   const average = series.average(view)
+  const labeled = isWeek ? null : monthLabels(days, today)
+  // The goal a month's header spells out: today's, or the month's last.
+  const floor = isWeek ? 0 : goalOf(days.find((d) => d.date === today) ?? days[n - 1]!)
 
   return (
-    <div className={`range-chart-wrap ${series.key}`}>
+    <div className={`range-chart-wrap ${series.key}${isWeek ? '' : ' month'}`}>
       <div className="range-chart-head">
         <span className="range-chart-dot" aria-hidden="true" />
         <span className="range-chart-label">{series.label}</span>
-        {series.direction && <span className="goal-dir">{series.direction}</span>}
+        {series.direction && <span className="goal-dir">{series.direction}{floor > 0 && ` ${series.format(floor)} ${series.unit}`}</span>}
         <span className="range-chart-readout" aria-live="polite">
           {picked && pickedState
             ? <>{shortDate(picked.date)} · {drawn(pickedState) || pickedState === 'unlogged' || pickedState === 'holiday' ? `${series.format(series.value(picked))} ${series.unit} · ` : ''}{VERDICT[pickedState]}</>
             : average > 0 && <>avg {series.format(average)} {series.unit}</>}
         </span>
       </div>
-      <div className={`range-chart-plot${bars && !ranged ? ' bars' : ''}${ranged ? ' ranged' : ''}`}>
+      <div className={`range-chart-plot${isWeek && !ranged ? ' bars' : ''}${ranged ? ' ranged' : ''}`}>
+        {ticks.map((t) => <span key={t} className="range-tick" style={{ bottom: `${yPct(t)}%` }} aria-hidden="true">{t.toLocaleString()}</span>)}
         <svg className="range-line-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
           {/* The calorie ranges, under everything, with a thin gap between them: where a day lands, not a goal it misses. */}
           {bandRuns.map(({ from, to, e }) => ENERGY_BANDS.map((band) => {
@@ -219,6 +264,7 @@ function RangeChart({ series, view, today, selected, onPick, onRangesWritten }: 
               />
             )
           }))}
+          {ticks.map((t) => <line key={t} className={`range-grid${t === 0 ? ' base' : ''}`} x1={0} x2={100} y1={100 - yPct(t)} y2={100 - yPct(t)} />)}
           {days.map((d, i) => {
             const g = yPct(goalOf(d))
             if (g <= 0) return null
@@ -231,7 +277,7 @@ function RangeChart({ series, view, today, selected, onPick, onRangesWritten }: 
             )
           })}
           {/* A month: a faint rule where each week starts. */}
-          {!bars && !ranged && days.map((d, i) => (i > 0 && weekdayIndex(d.date) === 0
+          {!isWeek && days.map((d, i) => (i > 0 && weekdayIndex(d.date) === 0
             ? <line key={d.date} className="range-week-rule" x1={i * slot} x2={i * slot} y1={0} y2={100} />
             : null))}
           {runs.map((points, i) => <polyline key={i} className="range-line" points={points} vectorEffect="non-scaling-stroke" />)}
@@ -259,15 +305,15 @@ function RangeChart({ series, view, today, selected, onPick, onRangesWritten }: 
                 {state === 'holiday' && <span className="range-holiday" aria-hidden="true">H</span>}
                 {drawn(state) && (!dots ? (
                   <>
-                    <span className="range-bar" style={{ height: `${y}%` }} />
-                    {/* Whole numbers on the bar; the exact value is in the label and Day view. */}
-                    <span className="range-val" style={{ bottom: `calc(${y}% + 3px)` }}>{Math.round(value)}</span>
+                    <span className={`range-bar${e ? ` ${energyPlace(value, e)}` : ''}`} style={{ height: `${y}%` }} />
+                    {/* Whole numbers on a week's bars; the exact value is in the label and Day view. */}
+                    {isWeek && <span className="range-val" style={{ bottom: `calc(${y}% + 3px)` }}>{Math.round(value)}</span>}
                   </>
                 ) : (
                   <>
                     <span className={`range-dot${e ? ` ${energyPlace(value, e)}` : ''}`} style={{ bottom: `${y}%` }} />
                     {/* A week's dots carry their values, as its bars do. */}
-                    {bars && <span className="range-val" style={{ bottom: `calc(${y}% + 8px)` }}>{Math.round(value)}</span>}
+                    <span className="range-val" style={{ bottom: `calc(${y}% + 8px)` }}>{Math.round(value)}</span>
                   </>
                 ))}
               </button>
@@ -275,13 +321,13 @@ function RangeChart({ series, view, today, selected, onPick, onRangesWritten }: 
           })}
         </div>
       </div>
-      {/* Which day is which, under every chart: weekday and date for a week; each week's Monday for a month. */}
+      {/* Which day is which, under every chart: every day of a week; Mondays, the 1st and today for a month. */}
       <div className="range-days" style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }} aria-hidden="true">
-        {days.map((d) => (
+        {days.map((d, i) => (
           <span key={d.date} className={d.date === today ? 'today' : ''}>
-            {bars
+            {isWeek
               ? <>{WEEKDAYS[weekdayIndex(d.date)]} <span className="range-day-num">{Number(d.date.slice(8, 10))}</span></>
-              : weekdayIndex(d.date) === 0 && Number(d.date.slice(8, 10))}
+              : labeled?.has(i) && weekdayDate(d.date)}
           </span>
         ))}
       </div>
@@ -327,11 +373,14 @@ function CalorieRanges({ view, onWritten }: { view: RangeView; onWritten?: () =>
   if (!view.energy) return null
   const today = localDate()
   // The week to spell out: today's if it's in view, else the latest with ranges.
-  const shown = view.days.find((d) => d.date === today && d.energy)?.energy ?? [...view.days].reverse().find((d) => d.energy)?.energy
+  const current = view.days.find((d) => d.date === today && d.energy)?.energy
+  const isMonth = view.days.length > 7
+  const shown = current ?? [...view.days].reverse().find((d) => d.energy)?.energy
   const n = (v: number): string => Math.round(v).toLocaleString()
   return (
     <div className="range-energy-note">
-      {shown && (
+      {shown && isMonth && <RangeDays days={view.days} today={today} shown={shown} current={current !== undefined} />}
+      {shown && !isMonth && (
         <div className="range-energy-key">
           {[...ENERGY_BANDS].reverse().map((b) => (
             <span key={b} className="range-energy-item">
@@ -355,6 +404,44 @@ function CalorieRanges({ view, onWritten }: { view: RangeView; onWritten?: () =>
         </div>
       )}
     </div>
+  )
+}
+
+/**
+ * A month's key and tally in one: each range's color and numbers, and how many
+ * days landed in it, lowest first. Counts the days the average does -- finished,
+ * logged, not a holiday; today only until a day has finished -- each against its
+ * own week's ranges. Those move from week to week, so the numbers say whose they are.
+ */
+function RangeDays({ days, today, shown, current }: { days: DaySummary[]; today: string; shown: EnergyRanges; current: boolean }) {
+  const finished = days.filter((d) => d.date < today)
+  const basis = finished.length ? finished : days.filter((d) => d.date === today)
+  const places = basis.flatMap((d) => (d.energy && d.entryCount > 0 && !d.holiday ? [energyPlace(d.totals.calories, d.energy)] : []))
+  const n = (v: number): string => Math.round(v).toLocaleString()
+  const band = (b: (typeof ENERGY_BANDS)[number]) => ({ place: b, name: ENERGY_SHORT[b], kcal: `${n(shown[b].min)}–${n(shown[b].max)}` })
+  const rows: { place: EnergyPlace; name: string; kcal: string }[] = [
+    { place: 'below', name: 'Below', kcal: `under ${n(shown.fastLoss.min)}` },
+    band('fastLoss'), band('slowLoss'), band('maintenance'),
+    { place: 'above', name: 'Above', kcal: `over ${n(shown.maintenance.max)}` },
+  ]
+  // Older ranges can have gaps; the row is only there when a day fell in one.
+  if (places.includes('between')) rows.push({ place: 'between', name: 'Between ranges', kcal: '' })
+  return (
+    <table className="range-days-table" aria-label="Days in each calorie range">
+      <thead>
+        <tr><th scope="col">Range</th><th scope="col">{current ? 'This week' : 'Latest week'}, kcal</th><th scope="col">Days of {places.length}</th></tr>
+      </thead>
+      <tbody>
+        {rows.map(({ place, name, kcal }) => {
+          const count = places.filter((p) => p === place).length
+          return (
+            <tr key={place} className={count ? '' : 'none'}>
+              <th scope="row"><span className={`key ${place}`} aria-hidden="true" />{name}</th><td>{kcal}</td><td>{count}</td>
+            </tr>
+          )
+        })}
+      </tbody>
+    </table>
   )
 }
 
@@ -416,7 +503,7 @@ function DayBoxes({ kind, days, today, state, describe, onSelectDay, off }: DayB
 
 /**
  * A week or month at a glance: calories, protein, fiber and water per day
- * against each day's own goal (bars for a week, a line for a month), then a
+ * against each day's own goal (a bar a day), then a
  * scorecard of how many logged days met each goal, then water and alcohol.
  * Averages are explained in RangeView's own doc comment -- macros average
  * over days actually logged, water and alcohol over every day in the range.

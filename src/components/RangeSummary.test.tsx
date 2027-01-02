@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { render, screen } from '@testing-library/react'
-import { addDays, mondayOf } from '../lib/nutrition'
+import { addDays, localDate, mondayOf } from '../lib/nutrition'
 import type { RangeView, ResolvedGoals } from '../types'
 import RangeSummary from './RangeSummary'
 
@@ -163,66 +163,33 @@ describe('RangeSummary Monday-first alignment', () => {
     expect(firstDayBoxHeaders).toEqual(['M', 'T', 'W', 'T', 'F', 'S', 'S'])
   })
 
-  it('renders range-days labels showing only Mondays for month view', () => {
-    const monday = mondayOf(TODAY)
-    const view = makeRangeView(monday, 31)
-    render(<RangeSummary view={view} part="nutrition" onSelectDay={onSelectDay} />)
+  /** What a month's charts name along the bottom, from the first chart. */
+  const monthNames = (): string[] =>
+    [...document.querySelector('.range-days')!.children].map((el) => el.textContent ?? '').filter(Boolean)
 
-    // In month view, the range-days section shows only Mondays as labels
-    const rangeDaysSection = screen.getByLabelText('Range summary').querySelector('.range-days')
-    expect(rangeDaysSection).toBeInTheDocument()
-
-    // Count how many spans have content (only Mondays should have date numbers)
-    const allDaySpans = rangeDaysSection!.querySelectorAll('.range-days > span')
-    
-    // In a 31-day period starting on Monday, there are exactly 5 Mondays
-    let mondayCount = 0
-    for (const span of allDaySpans) {
-      // For month view, Mondays have a text node with the date number
-      const hasContent = span.textContent && span.textContent.trim().length > 0
-      if (hasContent) {
-        mondayCount++
-      }
-    }
-
-    expect(mondayCount).toBe(5)
+  it('names the 1st and each Monday under a finished month', () => {
+    render(<RangeSummary view={makeRangeView('2026-10-01', 31)} onSelectDay={onSelectDay} />) // a Thursday
+    expect(monthNames()).toEqual(['Thu 1', 'Mon 5', 'Mon 12', 'Mon 19', 'Mon 26'])
   })
 
-  it('renders week rules (range-week-rule) only at Monday starts in month view', () => {
-    const monday = mondayOf(TODAY)
-    const view = makeRangeView(monday, 31)
-    render(<RangeSummary view={view} part="nutrition" onSelectDay={onSelectDay} />)
+  it('leaves the 1st unnamed when a Monday is too close to it', () => {
+    render(<RangeSummary view={makeRangeView('2026-08-01', 31)} onSelectDay={onSelectDay} />) // a Saturday
+    expect(monthNames()).toEqual(['Mon 3', 'Mon 10', 'Mon 17', 'Mon 24', 'Mon 31'])
+  })
 
-    // Week rules appear in each chart (calories, protein, fiber, water = 4 charts)
-    // For a 31-day period starting on Monday, there are 4 internal week rules per chart
-    // (one for each Monday after the first day)
-    const allWeekRules = document.querySelectorAll('.range-week-rule')
-    
-    // 4 charts × 4 rules each = 16 total week rules
-    expect(allWeekRules.length).toBe(16)
+  it('names today in the current month, over a Monday it would run into', () => {
+    const today = localDate()
+    render(<RangeSummary view={makeRangeView(addDays(mondayOf(today), -7), 31)} onSelectDay={onSelectDay} />)
+    const marked = document.querySelector('.range-days .today')!
+    expect(marked.textContent).toMatch(new RegExp(` ${Number(today.slice(8, 10))}$`))
+    const at = [...document.querySelector('.range-days')!.children].flatMap((el, i) => (el.textContent ? [i] : []))
+    at.slice(1).forEach((i, k) => expect(i - at[k]!).toBeGreaterThanOrEqual(3))
+  })
 
-    // Verify that labeled days (Mondays) are correctly positioned:
-    // In month view, only Mondays have visible date labels.
-    const rangeDaysSection = screen.getByLabelText('Range summary').querySelector('.range-days')
-    expect(rangeDaysSection).toBeInTheDocument()
-
-    const daySpans = rangeDaysSection!.querySelectorAll('.range-days > span')
-    
-    // Count how many spans have content (only Mondays should have date numbers)
-    let labeledDayCount = 0
-    for (const span of daySpans) {
-      const hasContent = span.textContent && span.textContent.trim().length > 0
-      if (hasContent) {
-        labeledDayCount++
-      }
-    }
-
-    // 5 Mondays in a 31-day period starting on Monday (days 0, 7, 14, 21, 28)
-    expect(labeledDayCount).toBe(5)
-
-    // Per-chart week rules = labeled Mondays minus the first one (no rule on day 0)
-    // Total week rules = per-chart rules × number of charts (4)
-    expect(allWeekRules.length).toBe((labeledDayCount - 1) * 4)
+  it('rules off each week of a month where its Monday starts', () => {
+    render(<RangeSummary view={makeRangeView('2026-10-01', 31)} onSelectDay={onSelectDay} />)
+    // 4 charts, each with the month's four Mondays.
+    expect(document.querySelectorAll('.range-week-rule')).toHaveLength(16)
   })
 
   it('renders DayBoxes with correct lead blanks for month starting on Wednesday', () => {
@@ -323,6 +290,64 @@ describe('RangeSummary calorie ranges', () => {
     expect(items).toEqual(['Fast loss 1,500–1,700', 'Slow loss 1,800–2,000', 'Maintain 2,200–2,400'])
     expect(screen.getByText('Averaging 1,900 kcal: in the slow fat-loss range.')).toBeInTheDocument()
     expect(screen.getByText(/Five sessions, mostly lifting/)).toBeInTheDocument()
+  })
+
+  it('draws a month as bars on a labeled scale from zero, in the color of the range each lands in', () => {
+    const base = makeRangeView('2026-10-01', 31)
+    const days = base.days.map((d, i) => ({ ...d, energy, ...(i === 0 ? { entryCount: 2, totals: { ...ZERO, calories: 1900 } } : {}) }))
+    const { container } = render(<RangeSummary view={{ ...base, days, energy: { missing: [], band: null } }} onSelectDay={onSelectDay} />)
+    const ticks = [...container.querySelectorAll('.calories .range-tick')].map((el) => el.textContent)
+    expect(ticks).toEqual(['0', '1,000', '2,000', '3,000'])
+    const bar = container.querySelector<HTMLElement>('.calories .range-bar')!
+    expect(bar).toHaveClass('slowLoss')
+    expect(parseFloat(bar.style.height)).toBeCloseTo((1900 / 3000) * 100)
+    expect(container.querySelectorAll('.range-dot, .range-line')).toHaveLength(0)
+  })
+
+  /** The month table's rows, as [range, days]. */
+  const tally = (): string[][] =>
+    [...screen.getByRole('table', { name: 'Days in each calorie range' }).querySelectorAll('tbody tr')]
+      .map((tr) => [tr.children[0]!.textContent!, tr.children[2]!.textContent!])
+
+  it("counts a month's days in each range, against each day's own week, leaving out holidays and unlogged days", () => {
+    const base = makeRangeView('2026-10-01', 31)
+    const higher = { ...energy, maintenance: { min: 2600, max: 2800 }, slowLoss: { min: 2150, max: 2500 }, fastLoss: { min: 1800, max: 2100 } }
+    const kcal = [1400, 1600, 1900, 1950, 2300, 2500, 1750]
+    const days = base.days.map((d, i) => {
+      if (i < kcal.length) return { ...d, energy, entryCount: 1, totals: { ...ZERO, calories: kcal[i]! } }
+      if (i === 10) return { ...d, energy: higher, entryCount: 1, totals: { ...ZERO, calories: 1900 } } // fast loss that week
+      if (i === 11) return { ...d, energy, entryCount: 1, holiday: true, totals: { ...ZERO, calories: 1900 } }
+      return { ...d, energy }
+    })
+    render(<RangeSummary view={{ ...base, days, energy: { missing: [], band: null } }} onSelectDay={onSelectDay} />)
+    expect(tally()).toEqual([['Below', '1'], ['Fast loss', '2'], ['Slow loss', '2'], ['Maintain', '1'], ['Above', '1'], ['Between ranges', '1']])
+    expect(screen.getByRole('columnheader', { name: 'Days of 8' })).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: 'Latest week, kcal' })).toBeInTheDocument()
+  })
+
+  it('leaves an unfinished today out of the count, unless no day has finished', () => {
+    const today = localDate()
+    const view = (start: string): RangeView => {
+      const base = makeRangeView(start, 28)
+      const days = base.days.map((d) => ({ ...d, energy, ...(d.date <= today ? { entryCount: 1, totals: { ...ZERO, calories: d.date === today ? 400 : 1900 } } : {}) }))
+      return { ...base, days, energy: { missing: [], band: null } }
+    }
+    const { unmount } = render(<RangeSummary view={view(addDays(today, -2))} onSelectDay={onSelectDay} />)
+    expect(tally()).toEqual([['Below', '0'], ['Fast loss', '0'], ['Slow loss', '2'], ['Maintain', '0'], ['Above', '0']])
+    unmount()
+    render(<RangeSummary view={view(today)} onSelectDay={onSelectDay} />)
+    expect(tally()[0]).toEqual(['Below', '1'])
+  })
+
+  it("stops a month's ranges at the end of the current week", () => {
+    const monday = mondayOf(localDate())
+    const base = makeRangeView(monday, 28)
+    const { container } = render(
+      <RangeSummary view={{ ...base, days: base.days.map((d) => ({ ...d, energy })), energy: { missing: [], band: null } }} onSelectDay={onSelectDay} />,
+    )
+    const band = container.querySelector('.calories rect.range-energy.slowLoss')!
+    expect(Number(band.getAttribute('x'))).toBe(0)
+    expect(Number(band.getAttribute('width'))).toBeCloseTo((7 / 28) * 100)
   })
 
   it('shows nothing of it without a BMR', () => {

@@ -415,6 +415,21 @@ button:disabled { opacity: 0.45; cursor: default; }
 .range-days span { min-width: 0; overflow: visible; }
 .range-days .today { color: var(--paper); font-weight: 700; }
 .range-day-num { opacity: 0.7; }
+/* A month: taller, with a labeled scale down the left and the days' columns beside it. */
+.range-chart-wrap.month { --axis: 38px; }
+.range-chart-wrap.month .range-chart-head { margin-bottom: 14px; }
+.range-chart-wrap.month .range-chart-plot { height: 110px; margin-left: var(--axis); }
+.range-chart-wrap.month .range-chart-plot.ranged { height: 180px; }
+.range-chart-wrap.month .range-days { margin-left: var(--axis); }
+/* Names are wider than their day's column: centered on it, spilling evenly to both sides. */
+.range-chart-wrap.month .range-days span { display: flex; justify-content: center; }
+.range-chart-wrap.month .range-bar { left: 14%; right: 14%; max-width: 28px; margin: 0 auto; border-radius: 2px 2px 0 0; }
+.range-tick {
+  position: absolute; right: calc(100% + 7px); transform: translateY(50%);
+  font-family: var(--mono); font-size: 10px; line-height: 1; color: var(--paper-dim); font-variant-numeric: tabular-nums;
+}
+.range-grid { stroke: var(--line); stroke-width: 1; opacity: 0.5; vector-effect: non-scaling-stroke; }
+.range-grid.base { opacity: 1; }
 .range-hint { font-size: 12px; color: var(--paper-dim); margin: -2px 0 10px; }
 
 /* --- goals met --- */
@@ -1160,12 +1175,19 @@ button:disabled { opacity: 0.45; cursor: default; }
   --band-fastLoss: #B07AD8;
   --band-slowLoss: #3DAE6E;
   --band-maintenance: #3B8FE0;
+  --band-outside: #A6A6A6;
 }
 .range-energy { fill-opacity: 0.3; stroke-width: 1.5; }
 .range-energy.maintenance { fill: var(--band-maintenance); stroke: var(--band-maintenance); }
 .range-energy.slowLoss { fill: var(--band-slowLoss); stroke: var(--band-slowLoss); }
 .range-energy.fastLoss { fill: var(--band-fastLoss); stroke: var(--band-fastLoss); }
-/* Zoomed to the ranges: taller; each dot wears the color of the range it lands in (white between or past them),
+/* A month's ranges are a quiet backdrop: the days' bars, in the same hues, are what to read. */
+.range-chart-wrap.month .range-energy { fill-opacity: 0.2; stroke: none; }
+.range-chart-wrap.month .range-chart-plot.ranged .range-bar { background: var(--band-outside); }
+.range-chart-wrap.month .range-chart-plot.ranged .range-bar.maintenance { background: var(--band-maintenance); }
+.range-chart-wrap.month .range-chart-plot.ranged .range-bar.slowLoss { background: var(--band-slowLoss); }
+.range-chart-wrap.month .range-chart-plot.ranged .range-bar.fastLoss { background: var(--band-fastLoss); }
+/* A week zoomed to the ranges: taller; each dot wears the color of the range it lands in (white between or past them),
    ringed in the surface; the joining line in ink rather than a series hue. */
 .range-chart-plot.ranged { height: 150px; }
 .range-chart-plot.ranged .range-dot { background: var(--paper); box-shadow: 0 0 0 2px var(--bg-raised); }
@@ -1179,10 +1201,22 @@ button:disabled { opacity: 0.45; cursor: default; }
 .range-energy-key { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 11px; color: var(--paper-dim); }
 .range-energy-item { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 .range-energy-item .nums { font-family: var(--mono); font-variant-numeric: tabular-nums; }
-.range-energy-key .key { display: inline-block; width: 8px; height: 8px; border-radius: 2px; }
+.range-energy-key .key, .range-days-table .key { display: inline-block; width: 8px; height: 8px; border-radius: 2px; }
+.key.below, .key.above, .key.between { background: var(--band-outside); }
 .key.maintenance { background: var(--band-maintenance); }
 .key.slowLoss { background: var(--band-slowLoss); }
 .key.fastLoss { background: var(--band-fastLoss); }
+/* A month's key and tally: compact, not stretched across a wide card. */
+.range-days-table { width: 100%; max-width: 380px; margin: 4px 0 6px; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+.range-days-table th, .range-days-table td { padding: 4px 0; text-align: right; font-weight: 400; white-space: nowrap; }
+.range-days-table th:first-child { text-align: left; }
+.range-days-table thead th { font-size: 11px; }
+.range-days-table tbody tr { border-top: 1px solid var(--line); }
+.range-days-table tbody th { color: var(--paper); }
+.range-days-table .key { margin-right: 7px; }
+.range-days-table td { font-family: var(--mono); }
+.range-days-table td:last-child { font-size: 13px; font-weight: 600; color: var(--paper); }
+.range-days-table tr.none td:last-child { font-weight: 400; color: var(--paper-dim); }
 .range-energy-model { opacity: 0.7; font-family: var(--mono); font-size: 10px; }
 /* Day view: a lane per range, named in place, a line down through them where the day stands, the edges below. */
 .cal-scale { display: grid; gap: 4px; margin: 14px 0 4px; container-type: inline-size; }
