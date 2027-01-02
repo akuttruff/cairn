@@ -119,7 +119,8 @@ function axisTicks(max: number): number[] {
  * wins over a neighbor it would run into, and a Monday over the 1st.
  */
 function monthLabels(days: DaySummary[], today: string): Set<number> {
-  const CLEAR = 3
+  // Days apart two names must be to fit side by side on a phone.
+  const CLEAR = 4
   const now = days.findIndex((d) => d.date === today)
   const named = now >= 0 ? [now] : []
   const offer = (i: number): void => { if (named.every((j) => Math.abs(i - j) >= CLEAR)) named.push(i) }
@@ -605,7 +606,8 @@ export default function RangeSummary({ view, onSelectDay, part = 'nutrition', wo
         {view.holidayDays > 0 && <> · {plural(view.holidayDays, 'holiday')} left out</>}
       </div>
 
-      <RangeNotes view={view} />
+      {/* Keyed by period: one period's notes, stale or missing, must never be taken for the next one's. */}
+      <RangeNotes key={`${view.start}..${view.end}`} view={view} />
 
       <section className="scorecard" aria-label="Goals met">
         <div className="scorecard-head">

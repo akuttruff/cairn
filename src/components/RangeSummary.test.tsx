@@ -1,7 +1,8 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import { addDays, localDate, mondayOf } from '../lib/nutrition'
 import type { RangeView, ResolvedGoals } from '../types'
+import { api } from '../lib/api'
 import RangeSummary from './RangeSummary'
 
 const TODAY = new Date().toISOString().slice(0, 10)
@@ -183,7 +184,7 @@ describe('RangeSummary Monday-first alignment', () => {
     const marked = document.querySelector('.range-days .today')!
     expect(marked.textContent).toMatch(new RegExp(` ${Number(today.slice(8, 10))}$`))
     const at = [...document.querySelector('.range-days')!.children].flatMap((el, i) => (el.textContent ? [i] : []))
-    at.slice(1).forEach((i, k) => expect(i - at[k]!).toBeGreaterThanOrEqual(3))
+    at.slice(1).forEach((i, k) => expect(i - at[k]!).toBeGreaterThanOrEqual(4))
   })
 
   it('rules off each week of a month where its Monday starts', () => {
@@ -262,6 +263,27 @@ describe('RangeSummary Monday-first alignment', () => {
     
     // Monday-first order, not Sunday-first ['S','M','T','W','T','F','S']
     expect(headerText).toEqual(['M', 'T', 'W', 'T', 'F', 'S', 'S'])
+  })
+})
+
+describe('RangeSummary notes', () => {
+  it("leaves a finished month's notes alone when stepping back to it from one whose notes are stale", async () => {
+    const today = localDate()
+    const current = { ...makeRangeView(today, 28), loggedDays: 1 }
+    const before = { ...makeRangeView(addDays(today, -28), 28), loggedDays: 20 }
+    vi.spyOn(api, 'notes').mockImplementation(async (start, end) => ({
+      notes: { start, end, text: start === today ? 'This month.' : 'Last month.', model: 'm', at: 1, stale: start === today },
+    }))
+    const write = vi.spyOn(api, 'writeNotes').mockRejectedValue(new Error('not asked for'))
+    try {
+      const { rerender } = render(<RangeSummary view={current} onSelectDay={onSelectDay} />)
+      expect(await screen.findByText('This month.')).toBeInTheDocument()
+      rerender(<RangeSummary view={before} onSelectDay={onSelectDay} />)
+      expect(await screen.findByText('Last month.')).toBeInTheDocument()
+      expect(write).not.toHaveBeenCalled()
+    } finally {
+      vi.restoreAllMocks()
+    }
   })
 })
 
