@@ -1,17 +1,14 @@
 # <img src="public/icons/ring-180.png" width="32" alt=""> Cairn
 
-A daily log and training planner that runs on your own machine. **Habits**
-tracks what you eat and drink against your goals. **Train** follows a
-multi-week training plan set by set, and a coach you can talk to (a local
-model) answers questions and changes the plan when you ask. It is a web app
-you add to your phone's home screen, served from a desktop over your own
-network and backed by one SQLite file. No accounts, no cloud.
+Cairn is a nutrition log and training planner with a built-in coach, and it runs on your own computer. **Habits** tracks what you eat and drink against your goals. **Train** follows a multi-week training plan set by set, and a local model coaches you through chat. You open it in a browser or add it to your phone's home screen, and everything you log is kept in one SQLite file.
+
+There are no accounts and no cloud service. The models run through [LM Studio](https://lmstudio.ai) on your computer. Food searches go to the USDA and Open Food Facts, and online lookups search the web.
 
 ## What it looks like
 
 <img src="docs/screenshots/demo-desktop.gif" alt="Cairn in use on a desktop" />
 
-<p>On a desktop: a food is searched for, picked and logged, the day takes it in, then the week and the month. Then Train: today's sessions, a set ticked off and its rest counting down, and the coach.</p>
+<p>On a desktop: a food is searched for, picked, and logged, the day takes it in, then the week and the month. Then Train: today's sessions, a set ticked off and its rest counting down, and the coach.</p>
 
 <p align="center"><img src="docs/screenshots/demo-phone.gif" width="300" alt="Cairn in use on a phone" /></p>
 
@@ -40,172 +37,206 @@ network and backed by one SQLite file. No accounts, no cloud.
   </tr>
 </table>
 
-The screenshots use demo data, a made-up plan included. To regenerate them:
+## Features
 
-```bash
-npm run seed:demo && npm run dev   # one terminal
-npm run screenshots                # another; needs Google Chrome
-```
+- Log meals, water, tea, alcohol, workouts, meditation, and dog walks, and see them by day, week, and month.
+- [Find a food](#finding-a-food) by searching, by scanning a nutrition label, or by having a model look it up online.
+- [Turn a photo of a recipe](#recipes) into a list of ingredients with their nutrition.
+- See your calories against [ranges](#calorie-ranges) that follow from your training plan.
+- Follow a [training plan](#training-plans) set by set, with weights worked out from your PRs and a rest timer between sets.
+- Pick from about 100 [WODs](#wods-and-the-library), adapted to the equipment you have.
+- Talk to a [coach](#the-coach) that answers questions and proposes changes to your plan.
 
-## What it does
+You check what a model reads or suggests before it's logged or changes your plan. The exceptions are weekly and monthly notes and calorie ranges, which a model writes directly. They don't change anything you've logged.
 
-The app has two sections, along the bottom: Habits, which it opens on, and Train. They share one date, so switching keeps the same day in view.
+## Requirements
 
-### Habits
-
-- **Meals** log calories, protein, carbs, fat and fiber per entry, in a day, week and month view. Goals are minimums for protein, fat and fiber. Calories and carbs are counted with no goal: calories are read against the model's ranges (below).
-- **Food lookup** works three ways. Search the USDA FoodData Central and Open Food Facts databases, scan a nutrition label from a photo for a local vision model to read, or ask for an online lookup, where a local model with a web-research tool reads the restaurant's or brand's own page.
-- **Label scanning** turns a picture into a food. Upload a photo or screenshot of a nutrition label, paste one, or drop it anywhere on the page. A local vision model reads it and fills in the Manual tab: name, brand, serving and macros. The food is ticked to save to My foods, so it is there for next time once you have checked it.
-- **Recipes** work from a photo too: a cookbook page, a recipe card or a screenshot. The same vision model lists the ingredients and estimates a weight for each, and each is matched in the USDA database. Check every line, fix a match or a weight, say how many servings it makes, then save it to My foods or log a serving.
-- **My foods** keeps anything you have typed or confirmed, for one-tap logging, and saved meals log several at once. **Copy from yesterday** logs the day before again, a whole day or one meal, with Undo.
-- **Calorie ranges.** Enter your BMR in Settings and the coach's model reads each week's training plan, day by day and session by session, and estimates your average daily burn from it (asked twice and averaged, as one answer can run high or low). Three daily ranges follow from that burn, meeting end to end: maintenance within 150 kcal of it, slow fat loss 150–500 under it, and fast fat loss 500–750 under it, never below your BMR. The Day view shows where today's calories land on a strip of the three; the Week and Month calorie charts draw them as bands behind each day, say which one your average day lands in, and show the model's note on why. The month adds a table of how many days landed in each. No day is ever called a miss on calories. Weeks with the same plan share an answer; change the plan or the BMR and that week is worked out again the next time you look at it.
-- **Water and tea** count toward one daily water goal; **alcohol** is tracked against a weekly cap.
-- **Holidays.** Mark a day as a holiday and it is untracked: its food still shows on the day, but week and month averages and goals leave it out, and water, meditation and dog walks don't count it as missed.
-- **Notes** are two or three short paragraphs on a week or a month, written from your own numbers against your goals.
-
-### Train
-
-- **A training plan** you follow day by day. Each session is laid out set by set, with weights worked out from your PRs and rounded to each lift's plates. Tap a set to tick it off at the planned numbers, or note what you actually lifted. Deload and test weeks, a PR-attempt ladder, and "repeat this week" are built in. Add an optional yoga or pilates session to a day, or to that weekday every week, from the bottom of Today.
-- **PRs and progress.** Set a new PR and every weight in the plan follows. Charts show your top sets, estimated maxes, and baselines like dead hang time.
-- **A WOD bank** of about 100 workouts, offered three at a time to fit the day's slot and the equipment you have. A barbell becomes dumbbells and a jump rope becomes bike calories, and dumbbell weights match the pairs you own. If your gear is split between rooms, each WOD is kept to one room, and its card says which.
-- **A Library** of every WOD, as you'd do it with your gear and filtered by room, and every movement they use, with how it's done. Tap a movement in a WOD to read it.
-- **A rest timer** between sets. Ticking a set today starts it, in a bar above the section tabs. It pips for the last three seconds and calls you back with a loud chime, turning a podcast down for a moment so you hear it, and keeps the screen on in the meantime. Take 15 s more or less and it remembers that length for the movement, so heavy squats can rest longer than curls. It goes by the clock, so locking the phone or switching apps doesn't throw it off.
-- **A coach** you talk to. Ask how your training is going or what it thinks of the plan, or ask for a change: move a day, skip one, make any day a rest day (past days too, so it stops counting as missed), go lighter for a sore joint, travel with less gear, make yoga optional, rename a session or an exercise, change how long a ride runs, reorder a session, change the deload or test week, add a lift to track, take back an earlier change, untick something logged by mistake, or put a class you did (or will do) that isn't on the plan onto that day, ticked off if it's done. You can send a screenshot to show what you mean. Every change comes back as a card spelling out exactly what it would do. Nothing changes until you apply it, and anything applied can be undone. It can also correct past days, or rewrite the rest of the plan.
-- **The next block**, written by your local model from how this one went, set by set, and reviewed before it's followed.
-- **Workouts, meditation and dog walks** each have their own tracker, with week summaries.
-
-Plans are written as [training schemas](docs/training-schema.md), a documented JSON shape you can import (`npm run import:schema`).
-
-Every lookup, scan and coach change produces something for you to check. Nothing a model
-read, saw or suggested is logged or applied on its own.
-
-## Before you start
-
-### How it fits together
-
-```
-your phone or desktop browser
-        │  http, over your own network
-        ▼
-Cairn ── one Node process on one computer ── .data/macros.sqlite
-        │
-        ├──▶ a model server on the same computer   (label and recipe scanning, online lookups, notes, the coach, training plans)
-        └──▶ USDA and Open Food Facts              (food search, over the internet)
-```
-
-Cairn is one Node process that does two jobs: it serves the app to
-your browsers, and it keeps your log in a single SQLite file on that
-computer. It listens only on that computer, as it has no login; Tailscale
-is what lets your other devices in. Your phone talks only to Cairn. For the model features, Cairn
-talks to a model server running beside it, so no model, token or data ever
-reaches the browser. Logging by hand needs nothing but Node.
-
-### What you need
+Cairn needs Node.js 24 or newer, because the log is stored with `node:sqlite`. Check yours with `node --version`. That's enough to log everything by hand and follow a training plan. The rest depends on what you want to use.
 
 | For | You need |
 |---|---|
-| Logging food, water, workouts and the rest by hand | Node 24 or newer, on the computer that will keep the data |
-| Food search | Internet access. A free [USDA API key](https://fdc.nal.usda.gov/api-key-signup) is optional; the built-in `DEMO_KEY` is rate limited |
-| Scanning a nutrition label or a recipe from a photo | A model server with a model that can see images |
-| Looking a restaurant or brand item up online | A model server with a chat model that calls tools well, plus the `deep-research` MCP server (below) |
-| Week and month notes | A model server with any chat model; a small one is enough |
-| A training plan | Nothing extra: write one as a [training schema](docs/training-schema.md) and import it |
-| The coach | A model server with a mid-size chat model (a 27B answers in under a minute); one that can see images, for screenshots |
-| Writing the next block, or rewriting a plan | A model server with a capable chat model; a large one plans better, in a few minutes |
-| Opening it on your phone | [Tailscale](https://tailscale.com) on both devices (see *Keeping it running*) |
+| Food search | Internet access. A free [USDA API key](https://fdc.nal.usda.gov/api-key-signup) is optional, but the built-in `DEMO_KEY` is rate limited |
+| Scanning labels and recipes | LM Studio with a model that can see images |
+| Online lookups | LM Studio with a chat model that calls tools well, and [minimal-mcp-deep-research](https://github.com/akuttruff/minimal-mcp-deep-research) |
+| Weekly and monthly notes | LM Studio with any chat model. A small one is enough |
+| The coach and calorie ranges | LM Studio with a mid-size chat model. A 27B answers in under a minute. To send the coach screenshots, it also needs to see images |
+| Writing the next training block | LM Studio with a capable chat model. A large one plans better, and takes a few minutes |
+| Opening it on your phone | [Tailscale](https://tailscale.com) on both devices |
 
-Node 24 is the floor because the log is stored with `node:sqlite`, which
-arrived in that version. Check with `node --version`.
+The model features need LM Studio 0.4 or newer, because Cairn uses its `/api/v1/chat` endpoint. That endpoint carries tool calls, images, and streamed replies in one request. Another model server works if it implements that same API, but one that offers only the OpenAI chat API does not.
 
-### A model server
+## Setup
 
-Cairn sends its requests to a model server's `/api/v1/chat` endpoint, the
-API that [LM Studio](https://lmstudio.ai) 0.4 introduced, because it
-carries tool calls, images and streamed replies in one request. LM Studio
-is the server these steps use. Any other server that implements that same
-API works the same way; one that offers only the OpenAI chat API does not,
-yet. The server runs on the same computer as Cairn, and nothing leaves your
-network.
-
-1. Install the server and download the models you want. In LM Studio that
-   is the Discover tab. For label scanning pick a model that can see images
-   (LM Studio marks these with a vision badge). For online lookups pick one
-   that calls tools well; `qwen/qwen3.8-27b` is what this is tested with.
-   For notes, a small model such as `qwen/qwen3.5-9b` is enough.
-2. Start the server. In LM Studio that is the **Developer** tab. Its
-   default address, `http://127.0.0.1:1234`, is what Cairn's Settings start
-   with; change it there if your server listens elsewhere.
-3. If the server asks for a token (in LM Studio, **Require Authentication**
-   under **Manage Tokens**), paste it into Cairn's Settings. It is kept on
-   the server and never sent to the browser. LM Studio requires
-   authentication for the online lookup, which uses an MCP tool.
-4. In Cairn's Settings, pick the model for each feature: *Model* for the
-   online lookup, *Label model* for scanning labels and recipes, *Notes model* for the notes,
-   *Coach model* for the coach, and *Training model* for writing training
-   plans. The notes, coach and training models fall back to the lookup model
-   when blank. A model that can't be told not to think needs more time per
-   reply, so pick one that can for the coach.
-
-Settings also shows which of LM Studio's models are in memory and how much
-they take, with buttons to load and eject them. It warns before loading more
-than the computer can spare.
-
-**The online lookup's tool.** The lookup gives the model a web-research
-tool so it can read a restaurant's or brand's own nutrition page. Install
-[minimal-mcp-deep-research](https://github.com/akuttruff/minimal-mcp-deep-research)
-and register it with your model server under the name `deep-research`. In
-LM Studio that means an entry in `~/.lmstudio/mcp.json` and **Allow calling
-servers from mcp.json** in the Developer settings. It searches only through
-official search APIs, so give it a [Brave Search API](https://brave.com/search/api/)
-key (`BRAVE_SEARCH_API_KEY` in its `env`; $5 of free credit a month) or a
-[Tavily](https://tavily.com) key.
-
-**Online services and their terms.** Cairn uses each outside service only
-the way it is offered: the [USDA FoodData Central API](https://fdc.nal.usda.gov/api-guide)
-with your key (or `DEMO_KEY`), and [Open Food Facts](https://openfoodfacts.github.io/openfoodfacts-server/api/)
-through its API, with a User-Agent that names Cairn and how to reach its
-owner, as Open Food Facts asks. Web lookups go through the deep-research
-server, which searches through official APIs only and reads a page only where
-the site's `robots.txt` allows.
-
-## Run
+### 1. Install and run Cairn
 
 ```bash
+git clone https://github.com/akuttruff/cairn.git
+cd cairn
 npm install
-npm run dev          # http://localhost:8200, scratch database in .data-dev/
-npm run check        # typecheck + lint + tests
 npm run build
-npm run preview      # the persistent instance on :8210, data in .data/
-npm run seed:demo    # fill the dev database with demo data since the 1st of last month and a made-up plan
-npm run screenshots  # regenerate docs/screenshots/ from the dev server
-npm run import:schema -- plan.json   # load a training plan (add --dir .data-dev for the dev database)
+npm run preview
 ```
 
-Both servers answer only on the computer they run on. To use Cairn from your
-phone, put it behind Tailscale (next), open the `.ts.net` address there and
-add it to the home screen.
+Cairn runs at `http://127.0.0.1:8210/` for as long as that last command does, and keeps your data in `.data/`. You can start logging by hand right away.
 
-### Keeping it running
+### 2. Connect LM Studio
 
-`npm run deploy` rebuilds and restarts a launchd job named
-`com.amie.cairn` that runs `vite preview`. Create that job once with a plist
-that runs `npm run preview` from this directory with `KeepAlive` on. To
-reach it from anywhere, put :8210 behind Tailscale Serve and open the
-`.ts.net` address:
+1. Download the models you want from the **Discover** tab. For labels and recipes, pick one with a vision badge. I test online lookups with `qwen/qwen3.8-27b`, and a small model such as `qwen/qwen3.5-9b` is enough for notes.
+2. Start the server from the **Developer** tab. It listens on `http://127.0.0.1:1234`, which is Cairn's default.
+3. If you want online lookups, turn on **Require Authentication** and create a token under **Manage Tokens**. LM Studio requires this for MCP tools. Paste the token into Cairn's Settings, where it's kept on the server and never sent to the browser.
+4. In Cairn's Settings, pick a model for each feature:
+
+| Setting | What it's for |
+|---|---|
+| Model | Online lookups |
+| Notes model | Weekly and monthly notes |
+| Label model | Scanning labels and recipes |
+| Coach model | The coach and calorie ranges |
+| Training model | Writing training plans |
+
+The notes, coach, and training models use the lookup model when they're left blank. For the coach, pick a model whose thinking can be turned off, since it needs less time for each reply.
+
+Settings also shows which models are in memory and how much they take, with buttons to load and eject them. It warns you before loading more than your computer can spare.
+
+### 3. Add online lookups
+
+Follow the [minimal-mcp-deep-research](https://github.com/akuttruff/minimal-mcp-deep-research) README to build it and add it to `~/.lmstudio/mcp.json` under the name `deep-research`. It needs a [Brave Search API](https://brave.com/search/api/) or [Tavily](https://tavily.com) key in its `env`. Then turn on **Allow calling servers from mcp.json** in LM Studio's Developer settings.
+
+### 4. Import a training plan
+
+Plans are written in a documented JSON format that [Training schemas](docs/training-schema.md) explains. To load one, run:
+
+```bash
+npm run import:schema -- plan.json
+```
+
+### 5. Open it on your phone
+
+Cairn has no login, so it answers only on the computer it runs on. To reach it from your phone, put it behind Tailscale Serve. On a Mac, that command is:
 
 ```bash
 /Applications/Tailscale.app/Contents/MacOS/Tailscale serve --bg --https=443 http://127.0.0.1:8210
 ```
 
-The app is served from the browser's cache on every launch, so it opens at
-once on the phone even before the tunnel is up, and says so if the server
-cannot be reached.
+Open the `.ts.net` address that it prints, and add it to your home screen. Anyone on your tailnet can open that address too, and can see and change your log.
 
-## Stack and layout
+## Habits
 
-Vite + React 19 + TypeScript, with the API as a Vite plugin so one process
-serves both. Data lives in `.data/` as SQLite (`node:sqlite`, Node 24+).
-Tests run under vitest; lint is oxlint.
+Cairn opens on Habits, and the tabs along the bottom switch between it and Train. They share one date, so switching keeps the same day in view.
+
+### Meals and goals
+
+Each entry logs calories, protein, carbs, fat, and fiber. You set daily minimums for protein, fat, and fiber. Carbs are counted without a goal, and calories are read against [ranges](#calorie-ranges) instead. Anything you've typed or confirmed is kept in **My foods** for one-tap logging, and a saved meal logs several foods at once. **Copy from yesterday** logs a whole day or one meal again, and you can undo it.
+
+Water and tea count toward one daily goal, and alcohol is tracked against a weekly cap. Workouts, meditation, and dog walks each have their own tracker with a weekly summary.
+
+If you mark a day as a holiday, its food still shows on that day, but weekly and monthly averages and goals leave it out. Water, meditation, and dog walks don't count it as missed.
+
+Notes are two or three short paragraphs about a week or a month, which a model writes from your own numbers and goals.
+
+### Finding a food
+
+- **Search** looks in the USDA FoodData Central and Open Food Facts databases.
+- **Label scanning** reads a photo or screenshot of a nutrition label, which you can upload, paste, or drop anywhere on the page. A local vision model fills in the name, brand, serving, and macros for you to check. The food is saved to My foods unless you untick that.
+- **Online lookup** has a local model read the restaurant's or brand's own page. By default, it starts once you pause while typing a search, and keeps your model busy for a minute or two. To start lookups with a button instead, turn off **Look up online automatically** in Settings.
+
+### Recipes
+
+A recipe can come from a photo of a cookbook page, a recipe card, or a screenshot. The vision model lists the ingredients and estimates a weight for each, and Cairn matches each one in the USDA database. You check every line, fix any match or weight that's wrong, and say how many servings it makes. Then you can save it to My foods or log a serving.
+
+### Calorie ranges
+
+If you enter your BMR in Settings, the coach's model reads each week's training plan and estimates your average daily burn from it. Cairn asks twice and averages the answers, because a single one can run high or low. Three daily ranges follow from that estimate:
+
+| Range | Calories per day |
+|---|---|
+| Maintenance | Within 150 of your burn |
+| Slow fat loss | 150–500 under it |
+| Fast fat loss | 500–750 under it, stopping at your BMR where it can |
+
+When your burn is within about 600 calories of your BMR, the fast range can fall below your BMR, because Cairn keeps it at least 100 calories wide.
+
+The Day view shows where today's calories land. The Week and Month charts draw the ranges behind each day, say which one your average day falls in, and show the model's reasoning. Month also counts how many days landed in each range. No day is ever called a miss on calories.
+
+Weeks with the same plan share an answer. If you change the plan or your BMR, a week is worked out again the next time you look at it. The ranges are a model's estimates, not medical advice.
+
+## Train
+
+### Training plans
+
+Each session is laid out set by set, with weights worked out from your PRs and rounded to each lift's plates. Tap a set to tick it off at the planned numbers, or note what you actually lifted. When you set a new PR, every weight in the plan follows. Charts show your top sets, estimated maxes, and baselines such as dead hang time.
+
+Deload weeks, test weeks, a PR-attempt ladder, and "repeat this week" are built in. You can add an optional yoga or pilates session to one day, or to that weekday every week, from the bottom of Today.
+
+When a block ends, a local model can write the next one from how this one went, set by set. You review it before you follow it.
+
+### The rest timer
+
+Ticking a set today starts a timer in a bar above the tabs. It pips for the last three seconds and ends with a loud chime, turning a podcast down for a moment so you can hear it. It keeps the screen on in the meantime, and locking your phone or switching apps doesn't throw it off.
+
+You can add or take away 15 seconds. Cairn remembers the length for each movement, so heavy squats can rest longer than curls.
+
+### WODs and the Library
+
+Cairn has a bank of about 100 workouts, and offers three at a time to fit the day's slot and your equipment. A barbell becomes dumbbells, a jump rope becomes bike calories, and dumbbell weights match the pairs you own. If your gear is split between rooms, each WOD is kept to one room, and its card says which.
+
+The Library lists every WOD as you'd do it with your gear, which you can filter by room, along with how to do each movement. You can also tap a movement in a WOD to read about it.
+
+### The coach
+
+You can ask the coach how your training is going, or what it thinks of the plan. You can also ask it to change the plan, for example to:
+
+- move, skip, or reorder a session, or make any day a rest day
+- go lighter for a sore joint, or travel with less gear
+- change the deload week, the test week, or how long a ride runs
+- rename a session or an exercise, make one optional, or add a lift to track
+- add a class that isn't on the plan, and tick it off if you've done it
+- correct a past day, such as unticking something logged by mistake
+- rewrite the rest of the plan, or take back an earlier change
+
+You can send a screenshot to show what you mean. Every change comes back as a card that spells out exactly what it would do. Nothing changes until you apply it, and you can undo anything you've applied.
+
+## How it works
+
+```
+your phone or desktop browser
+        │  on this computer, or https through Tailscale Serve
+        ▼
+Cairn ── one Node process on one computer ── .data/macros.sqlite
+        │
+        ├──▶ LM Studio, on the same computer   (labels, recipes, lookups, notes, calorie ranges, the coach, plans)
+        └──▶ USDA and Open Food Facts          (food search, over the internet)
+```
+
+Cairn is one Node process that serves the app and keeps your log in a single SQLite file. Your browser talks only to Cairn, and Cairn talks to LM Studio, so your LM Studio token never reaches the browser.
+
+The app is served from the browser's cache on every launch, so it opens at once on your phone even before its network is up. It says so if the server can't be reached.
+
+### Online services and their terms
+
+Food search uses the [USDA FoodData Central API](https://fdc.nal.usda.gov/api-guide) with your key (or `DEMO_KEY`) and the [Open Food Facts API](https://openfoodfacts.github.io/openfoodfacts-server/api/). Each request carries a User-Agent that names Cairn and how to reach its owner, as Open Food Facts asks. If you run your own copy, change `USER_AGENT` in `server/foods.ts` to your own contact.
+
+Online lookups go through minimal-mcp-deep-research, which searches only through official APIs and reads a page only where the site's `robots.txt` allows.
+
+## Development
+
+```bash
+npm run dev          # dev server on 127.0.0.1:8200, with its own database in .data-dev/
+npm test             # run the test suite
+npm run check        # typecheck, lint, and test
+npm run seed:demo    # fill the dev database with demo data since the 1st of last month and a made-up plan
+npm run screenshots  # regenerate docs/screenshots/ from the dev server
+```
+
+To load a training plan into the dev database, add `--dir .data-dev` to the import command.
+
+`npm run deploy` is specific to my Mac. It rebuilds Cairn, then restarts a launchd job named `com.amie.cairn` that runs `vite preview` on :8210. That job isn't part of this repo. To keep Cairn running on your own Mac, create a launchd job that runs `npm run preview` from this folder with `KeepAlive` on.
+
+The screenshots use demo data, including a made-up plan. To regenerate them, run `npm run seed:demo`, start the dev server, and then run `npm run screenshots` in another terminal. It needs Google Chrome.
+
+### Stack and layout
+
+Cairn is built with TypeScript, React 19, and Vite, with the API as a Vite plugin so that one process serves both. Tests run with Vitest, and linting uses Oxlint.
 
 ```
 server/   api.ts (routes), store.ts (SQLite), foods.ts (USDA + Open Food Facts),
