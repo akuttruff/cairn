@@ -10,8 +10,8 @@ import type { CoachStats, Meal, Nutrients, PlanEdit, TrainingSchema } from '../s
 
 /**
  * Fills the development database (.data-dev, the one `npm run dev` uses)
- * with a week of demo data so the app can be screenshotted with something
- * on screen: meals with their macros, water, workouts and some saved foods, and a training plan with its logged sets and a
+ * with demo data, from the 1st of last month to today, so the app can be screenshotted with something
+ * on screen (a full month for the Month view, whatever the date): meals with their macros, water, workouts and some saved foods, and a training plan with its logged sets and a
  * conversation with the coach. Run with `npm run seed:demo`; it starts from an empty database every time. Nothing here is
  * anyone's real log, plan or PRs.
  */
@@ -63,13 +63,27 @@ const MENUS: [string, Meal, number][][] = [
   [['Eggs, scrambled', 'breakfast', 120], ['Banana', 'breakfast', 118], ['Lentil soup', 'lunch', 350], ['Sourdough toast', 'lunch', 50], ['Salmon, baked', 'dinner', 150], ['Broccoli, steamed', 'dinner', 120], ['Cottage cheese', 'snack', 120]],
   [['Greek yogurt, plain', 'breakfast', 170], ['Granola', 'breakfast', 40], ['Chicken breast, grilled', 'lunch', 140], ['Black beans', 'lunch', 100], ['Tofu stir-fry', 'dinner', 320], ['Apple', 'snack', 160]],
 ]
-// Two weeks of it, so the week before this one is complete too.
-// Today's menu is written out in full; the other menus are lighter sketches, so their portions are scaled up.
-for (let back = 0; back < 14; back++) for (const [name, meal, grams] of MENUS[back % MENUS.length]!) log(day(back), meal, name, back % 7 === 0 ? grams : Math.round(grams * 1.5))
+// Back to the 1st of last month, so the Month view has a full month to show on any date.
+const thisMonth = `${today.slice(0, 7)}-01`
+const lastMonthEnd = addDays(thisMonth, -1)
+const lastMonth = `${lastMonthEnd.slice(0, 7)}-01`
+const SPAN = Math.round((Date.parse(today) - Date.parse(lastMonth)) / 86_400_000) + 1
+// Two holidays and a day nobody logged, in last month, clear of the two weeks the Week view shows.
+const HOLIDAYS = [addDays(lastMonth, 11), addDays(lastMonth, 12)]
+const UNLOGGED = addDays(lastMonth, 8)
+// Today's menu is written out in full; the other menus are lighter sketches, so their portions are scaled up. Past two
+// weeks back the scale drifts from day to day, so a month isn't the same week over and over.
+const DRIFT = [1, 0.88, 1.1, 0.95, 1.2, 0.84, 1.05, 0.92, 1.14]
+const scale = (back: number): number => 1.5 * (back < 14 ? 1 : DRIFT[back % DRIFT.length]!)
+for (let back = 0; back < SPAN; back++) {
+  if (day(back) === UNLOGGED) continue
+  for (const [name, meal, grams] of MENUS[back % MENUS.length]!) log(day(back), meal, name, back === 0 ? grams : Math.round(grams * (back < 14 && back % 7 === 0 ? 1 : scale(back))))
+}
+for (const date of HOLIDAYS) store.setHoliday(date, true)
 
 // Water, in 16 oz glasses and 32 oz bottles.
 const WATER = [[32, 32, 16], [32, 32, 32], [32, 32, 16], [32, 32, 32], [32, 32, 32], [32, 32], [32, 32, 32]]
-for (let back = 0; back < 14; back++) for (const ounces of WATER[back % WATER.length]!) store.addWater(day(back), ounces)
+for (let back = 0; back < SPAN; back++) for (const ounces of WATER[back % WATER.length]!) store.addWater(day(back), ounces)
 
 // A training plan, made up for the demo: eight weeks, now in its third, with the sets done so far logged
 // (logging a session's sets is what fills its workout dot).
@@ -150,7 +164,7 @@ for (let d = start; d <= today; d = addDays(d, 1)) {
   }
 }
 // Meditation, most days.
-for (let back = 0; back < 14; back++) {
+for (let back = 0; back < SPAN; back++) {
   if (back % 7 !== 2 && back % 7 !== 5) store.addMeditation({ date: day(back), minutes: back === 0 ? 10 : 15 })
 }
 
@@ -167,6 +181,7 @@ const checked = checkEdits(store.training, plan, edits, today, store.getSettings
 if (checked.errors.length) throw new Error(checked.errors.join('; '))
 store.training.addMessage(plan.id, 'assistant', 'Here is a Friday that fits both: the WOD moves to after your pulls, and deadlifts drop 10% so the WOD stays honest.', { edits, preview: previewEdits(store.training, plan, checked, today) }, null, stats(14.8, 118))
 for (const [back, miles] of [[0, 1.4], [1, 2.1], [2, 1.2], [3, 1.8], [5, 2.4], [6, 1.5], [7, 1.6], [8, 2.0], [10, 1.3], [11, 1.9], [13, 2.2]] as const) store.addDogWalk({ date: day(back), miles })
+for (let back = 14; back < SPAN; back++) if (back % 5 !== 0) store.addDogWalk({ date: day(back), miles: 1.2 + (back % 4) * 0.3 })
 store.addAlcohol(day(2), 'wine')
 store.addAlcohol(day(5), 'beer')
 
@@ -178,19 +193,20 @@ for (const name of ['Rolled oats', 'Greek yogurt, plain', 'Chicken breast, grill
 
 store.setSettings({ lmStudioUrl: 'http://127.0.0.1:1234', researchModel: 'qwen/qwen3.8-27b' })
 
-// Notes a small model would write on the week before this one, this week so far, and the month; saved against the
+// Notes a small model would write on the week before this one, this week so far, last month and this one; saved against the
 // data as it stands, so the app shows them instead of asking a model that is not running.
 const note = (start: string, end: string, text: string): void => store.saveNotes(start, end, fingerprint(store.getRange(start, end)), text, 'qwen/qwen3.5-9b')
-note(addDays(monday, -7), addDays(monday, -1), 'A steady week: protein landed within a few grams of the goal every day, and fiber cleared it on all seven. Calories ran under the ceiling on the rest days and right at it on the two lifting days, which is the shape you want.\n\nWater was the weak spot, with three days under 80 oz. The dog walks and the two yoga sessions kept the rest days from being sedentary.')
-note(monday, addDays(monday, 6), 'One day in, and it is a good one: in the slow fat-loss range, protein three grams short, fat and fiber met. Keep the second bottle of water earlier in the afternoon.')
-note(`${today.slice(0, 7)}-01`, addDays(`${today.slice(0, 7)}-01`, 30), 'Fourteen days logged this month. The pattern is clear and worth keeping: protein on target, fiber comfortably over, calories in the fat-loss ranges on rest days. The lifting days run up toward maintenance, and they should.')
-// Calorie ranges the coach's model would work out for each week of the month from the plan, saved the same way
+note(addDays(monday, -7), addDays(monday, -1), 'A steady week, logged every day. Calories moved with the training, as they should, and most days landed in or near the fat-loss ranges.\n\nWater is the one to watch: the days with only two bottles are the ones that fell behind. The dog walks and the yoga kept the rest days from being sedentary.')
+note(monday, addDays(monday, 6), 'A good week so far, with something logged every day. Keep the second bottle of water earlier in the afternoon.')
+note(lastMonth, lastMonthEnd, 'A full month, with two holidays left out and one day missed. Calories moved around from day to day, and the average is what counts.\n\nProtein came easily on the days with fish or chicken at dinner; the oatmeal days are the ones to add to.')
+note(thisMonth, addDays(addDays(thisMonth, 31).slice(0, 7) + '-01', -1), 'The month is under way, and every day so far is logged. Carry on as you are.')
+// Calorie ranges the coach's model would work out for each week of both months from the plan, saved the same way
 // (the weeks still ahead too: the month view asks for every week it shows).
-for (let week = mondayOf(`${today.slice(0, 7)}-01`); week <= addDays(`${today.slice(0, 7)}-01`, 30); week = addDays(week, 7)) {
+for (let week = mondayOf(lastMonth); week <= addDays(`${today.slice(0, 7)}-01`, 30); week = addDays(week, 7)) {
   store.saveEnergy(energyFingerprint(store.energyWeek(week)), {
     ...rangesFrom(2150, 1450), tdee: 2150,
     note: 'Three lifting days and two WODs carry most of the burn; the yoga and pilates add little. Eat toward the top of a range on the heavy days.',
     model: 'qwen/qwen3.8-27b', at: Date.now(),
   })
 }
-console.log(`seeded ${dir} for ${day(6)} to ${today}`)
+console.log(`seeded ${dir} for ${lastMonth} to ${today}`)

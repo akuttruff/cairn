@@ -29,6 +29,7 @@ const DESKTOP = { width: 1280, height: 840, scale: 2, mobile: false }
  *  scroll <css> <px>     scroll an element, or the window when the selector matches nothing
  *  glide <css> <px> <ms> scroll it smoothly, for a recording
  *  type <css> <text>     type into a field a few characters at a time
+ *  eval <js>             run it in the page
  *  until <js> <ms>       wait until the expression is true in the page
  */
 /** The Add sheet's search box; a match among your own foods; the sheet gone again once it is logged. */
@@ -36,12 +37,44 @@ const SEARCH = '[aria-label="Search foods"]'
 const FOUND = `!!document.querySelector('[aria-label="Yours"] .food-row')`
 const CLOSED = `!document.querySelector('.drawer-actions')`
 
+/**
+ * A made-up recipe, as the vision model and USDA would answer for a photo of one: the demo has no model to ask. The
+ * page's own request is answered with it, and a blank picture is handed to the Recipe tab to set it off.
+ */
+const usda = (name, calories, protein, fat, carbs, fiber) => ({ id: `demo-${name}`, name, source: 'usda', per100g: { calories, protein, fat, carbs, fiber } })
+const RECIPE = {
+  name: 'Lentil soup', servings: 4, model: 'qwen/qwen3.8-27b',
+  ingredients: [
+    { text: '1 1/2 cups brown lentils', query: 'lentils raw', grams: 290, matches: [usda('Lentils, raw', 352, 24.6, 1.1, 63.4, 10.7)] },
+    { text: '1 large onion, diced', query: 'onion', grams: 150, matches: [usda('Onions, raw', 40, 1.1, 0.1, 9.3, 1.7)] },
+    { text: '3 carrots, sliced', query: 'carrots', grams: 180, matches: [usda('Carrots, raw', 41, 0.9, 0.2, 9.6, 2.8)] },
+    { text: '2 tbsp olive oil', query: 'olive oil', grams: 28, matches: [usda('Oil, olive', 884, 0, 100, 0, 0)] },
+  ],
+}
+const READ_RECIPE = `(async () => {
+  const real = window.fetch
+  window.fetch = (url, init) => String(url).includes('/api/recipe')
+    ? Promise.resolve(new Response(${JSON.stringify(JSON.stringify({ reading: RECIPE }))}, { status: 200, headers: { 'content-type': 'application/json' } }))
+    : real(url, init)
+  const input = document.querySelector('[aria-label="Recipe picture"]')
+  if (!input) return 'missing the recipe picture input'
+  const canvas = Object.assign(document.createElement('canvas'), { width: 64, height: 64 })
+  const blob = await new Promise((r) => canvas.toBlob(r, 'image/png'))
+  const files = new DataTransfer()
+  files.items.add(new File([blob], 'recipe.png', { type: 'image/png' }))
+  input.files = files.files
+  input.dispatchEvent(new Event('change', { bubbles: true }))
+  return 'read'
+})()`
+
 const scenarios = [
   { name: 'day-phone', view: PHONE, steps: [] },
   { name: 'meals-phone', view: PHONE, steps: [['scroll', '.scroll', 1400]] },
   { name: 'week-phone', view: PHONE, steps: [['click', 'Week'], ['wait', 800], ['aria', 'Previous week'], ['wait', 1500]] },
-  { name: 'month-phone', view: PHONE, steps: [['click', 'Month'], ['wait', 1200]] },
+  // Last month: the demo data fills it, whatever today's date.
+  { name: 'month-phone', view: PHONE, steps: [['click', 'Month'], ['wait', 800], ['aria', 'Previous month'], ['wait', 1500]] },
   { name: 'add-phone', view: PHONE, steps: [['aria', 'Add food'], ['wait', 1000]] },
+  { name: 'recipe-phone', view: PHONE, steps: [['aria', 'Add food'], ['wait', 900], ['click', 'Recipe'], ['wait', 500], ['eval', READ_RECIPE], ['wait', 1500]] },
   { name: 'settings-phone', view: PHONE, steps: [['aria', 'Settings'], ['wait', 900]] },
   // Train: today's sessions set by set with a set just ticked and its rest counting down, the week's plan, and the
   // coach with a proposed change.
@@ -55,8 +88,8 @@ const scenarios = [
   // Walkthroughs, recorded (see recording.mjs): the phone's and the desktop's.
   // A food searched for, picked and logged, then the day with it in; then the week and the month; then Train, a set
   // ticked off and its rest counting down, and the coach.
-  { name: 'demo-phone', view: PHONE, record: true, steps: [['wait', 900], ['aria', 'Add food'], ['wait', 900], ['click', 'Search'], ['wait', 600], ['type', SEARCH, 'blueberries'], ['until', FOUND, 10000], ['wait', 900], ['sel', '[aria-label="Yours"] .food-row'], ['wait', 1300], ['sel', '.drawer-actions .primary'], ['until', CLOSED, 5000], ['wait', 700], ['glide', '.scroll', 99999, 1600], ['wait', 1400], ['click', 'Week'], ['wait', 1600], ['click', 'Month'], ['wait', 1800], ['click', 'Train'], ['wait', 1600], ['sel', '.set-row:not(.done) .set-tick'], ['wait', 2800], ['click', 'Coach'], ['wait', 2600]] },
-  { name: 'demo-desktop', view: DESKTOP, record: true, steps: [['wait', 900], ['aria', 'Add food'], ['wait', 900], ['click', 'Search'], ['wait', 600], ['type', SEARCH, 'blueberries'], ['until', FOUND, 10000], ['wait', 900], ['sel', '[aria-label="Yours"] .food-row'], ['wait', 1300], ['sel', '.drawer-actions .primary'], ['until', CLOSED, 5000], ['wait', 700], ['glide', '.scroll', 99999, 1600], ['wait', 1400], ['click', 'Week'], ['wait', 1600], ['click', 'Month'], ['wait', 1800], ['click', 'Train'], ['wait', 1600], ['sel', '.set-row:not(.done) .set-tick'], ['wait', 2800], ['click', 'Coach'], ['wait', 2600]] },
+  { name: 'demo-phone', view: PHONE, record: true, steps: [['wait', 900], ['aria', 'Add food'], ['wait', 900], ['click', 'Search'], ['wait', 600], ['type', SEARCH, 'blueberries'], ['until', FOUND, 10000], ['wait', 900], ['sel', '[aria-label="Yours"] .food-row'], ['wait', 1300], ['sel', '.drawer-actions .primary'], ['until', CLOSED, 5000], ['wait', 700], ['glide', '.scroll', 99999, 1600], ['wait', 1400], ['click', 'Week'], ['wait', 1600], ['click', 'Month'], ['wait', 1000], ['aria', 'Previous month'], ['wait', 2000], ['sel', '.today-btn'], ['wait', 300], ['click', 'Train'], ['wait', 1600], ['sel', '.set-row:not(.done) .set-tick'], ['wait', 2800], ['click', 'Coach'], ['wait', 2600]] },
+  { name: 'demo-desktop', view: DESKTOP, record: true, steps: [['wait', 900], ['aria', 'Add food'], ['wait', 900], ['click', 'Search'], ['wait', 600], ['type', SEARCH, 'blueberries'], ['until', FOUND, 10000], ['wait', 900], ['sel', '[aria-label="Yours"] .food-row'], ['wait', 1300], ['sel', '.drawer-actions .primary'], ['until', CLOSED, 5000], ['wait', 700], ['glide', '.scroll', 99999, 1600], ['wait', 1400], ['click', 'Week'], ['wait', 1600], ['click', 'Month'], ['wait', 1000], ['aria', 'Previous month'], ['wait', 2000], ['sel', '.today-btn'], ['wait', 300], ['click', 'Train'], ['wait', 1600], ['sel', '.set-row:not(.done) .set-tick'], ['wait', 2800], ['click', 'Coach'], ['wait', 2600]] },
 ]
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -108,6 +141,7 @@ async function run(scenario) {
       else if (op === 'glide') result = await glide(evaluate, a, b, c)
       else if (op === 'type') result = await typeInto(send, evaluate, a, b, 70)
       else if (op === 'until') { result = await waitUntil(evaluate, a, b); if (result === 'timeout') throw new Error(`${scenario.name}: gave up waiting for ${a}`) }
+      else if (op === 'eval') result = await evaluate(a)
       else if (op === 'sel') result = await evaluate(`(() => { const el = document.querySelector(${JSON.stringify(a)}); if (!el) return 'missing ' + ${JSON.stringify(a)}; el.click(); return 'clicked' })()`)
       else if (op === 'aria') result = await evaluate(`(() => { const el = document.querySelector('[aria-label=' + ${JSON.stringify(JSON.stringify(a))} + ']'); if (!el) return 'missing ' + ${JSON.stringify(a)}; el.click(); return 'clicked' })()`)
       else if (op === 'wait') { await sleep(a); continue }
@@ -116,7 +150,7 @@ async function run(scenario) {
       await sleep(700)
     }
     if (recording) {
-      const frames = await recording.stop()
+      const frames = await recording.stop(1000) // the rest timer keeps painting, and nothing here streams
       const made = encodeRecording(frames, { out: OUT, name: scenario.name, wide: !scenario.view.mobile, speed: scenario.speed ?? 1 })
       console.log(`wrote ${made.gif} and ${made.mp4} (${made.seconds} s, ${made.frames} frames)`)
       return

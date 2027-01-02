@@ -22,11 +22,12 @@ export function startRecording({ send, on }) {
   const started = send('Page.startScreencast', { format: 'jpeg', quality: 92, everyNthFrame: 1 })
   return {
     frames,
-    async stop() {
+    async stop(maxWait = 20_000) {
       await started
       // Chrome's frames can run seconds behind the page while it streams a
-      // long answer: wait for them to catch up (a quiet second) before stopping.
-      const until = Date.now() + 20_000
+      // long answer: wait for them to catch up (a quiet second) before stopping,
+      // up to `maxWait`: a page with a clock running never goes quiet.
+      const until = Date.now() + maxWait
       let count = -1
       while (Date.now() < until && count !== frames.length) {
         count = frames.length

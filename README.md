@@ -1,6 +1,6 @@
 # <img src="public/icons/ring-180.png" width="32" alt=""> Cairn
 
-A daily log and training planner that runs on your own machine. **Nutrition**
+A daily log and training planner that runs on your own machine. **Habits**
 tracks what you eat and drink against your goals. **Train** follows a
 multi-week training plan set by set, and a coach you can talk to (a local
 model) answers questions and changes the plan when you ask. It is a web app
@@ -21,11 +21,11 @@ network and backed by one SQLite file. No accounts, no cloud.
   <tr>
     <td align="center" valign="top" width="33%"><img src="docs/screenshots/day-phone.png" width="200" alt="The day view" /><br /><b>Day</b><br /><sub>Calories and macros against your goals</sub></td>
     <td align="center" valign="top" width="33%"><img src="docs/screenshots/meals-phone.png" width="200" alt="The meals of a day" /><br /><b>Meals</b><br /><sub>Every food with its macros; tap to edit</sub></td>
-    <td align="center" valign="top" width="33%"><img src="docs/screenshots/add-phone.png" width="200" alt="The Add sheet" /><br /><b>Add</b><br /><sub>Saved foods, a database search, or type it in</sub></td>
+    <td align="center" valign="top" width="33%"><img src="docs/screenshots/add-phone.png" width="200" alt="The Add sheet" /><br /><b>Add</b><br /><sub>Saved foods, a database search, a recipe, or type it in</sub></td>
   </tr>
   <tr>
     <td align="center" valign="top" width="33%"><img src="docs/screenshots/week-phone.png" width="200" alt="The week view" /><br /><b>Week</b><br /><sub>Each day against its own goal, with notes</sub></td>
-    <td align="center" valign="top" width="33%"><img src="docs/screenshots/month-phone.png" width="200" alt="The month view" /><br /><b>Month</b><br /><sub>Every day's bar against its goal</sub></td>
+    <td align="center" valign="top" width="33%"><img src="docs/screenshots/month-phone.png" width="200" alt="The month view" /><br /><b>Month</b><br /><sub>Every day against its goal, and days per calorie range</sub></td>
     <td align="center" valign="top" width="33%"><img src="docs/screenshots/settings-phone.png" width="200" alt="Goals" /><br /><b>Goals</b><br /><sub>Daily minimums and a BMR</sub></td>
   </tr>
   <tr>
@@ -36,7 +36,7 @@ network and backed by one SQLite file. No accounts, no cloud.
   <tr>
     <td align="center" valign="top" width="33%"><img src="docs/screenshots/library-phone.png" width="200" alt="The Library's WODs, each with the room it's done in" /><br /><b>Library</b><br /><sub>Every WOD as you'd do it, by room</sub></td>
     <td align="center" valign="top" width="33%"><img src="docs/screenshots/movements-phone.png" width="200" alt="A movement in the Library, with how it's done" /><br /><b>Movements</b><br /><sub>How each one is done, and what stands in</sub></td>
-    <td width="33%"></td>
+    <td align="center" valign="top" width="33%"><img src="docs/screenshots/recipe-phone.png" width="200" alt="A recipe read from a photo, each ingredient with its match and weight" /><br /><b>Recipe</b><br /><sub>A photo read into ingredients to check</sub></td>
   </tr>
 </table>
 
@@ -49,16 +49,18 @@ npm run screenshots                # another; needs Google Chrome
 
 ## What it does
 
-The app has two sections, along the bottom: Nutrition, which it opens on, and Train. They share one date, so switching keeps the same day in view.
+The app has two sections, along the bottom: Habits, which it opens on, and Train. They share one date, so switching keeps the same day in view.
 
-### Nutrition
+### Habits
 
 - **Meals** log calories, protein, carbs, fat and fiber per entry, in a day, week and month view. Goals are minimums for protein, fat and fiber. Calories and carbs are counted with no goal: calories are read against the model's ranges (below).
 - **Food lookup** works three ways. Search the USDA FoodData Central and Open Food Facts databases, scan a nutrition label from a photo for a local vision model to read, or ask for an online lookup, where a local model with a web-research tool reads the restaurant's or brand's own page.
 - **Label scanning** turns a picture into a food. Upload a photo or screenshot of a nutrition label, paste one, or drop it anywhere on the page. A local vision model reads it and fills in the Manual tab: name, brand, serving and macros. The food is ticked to save to My foods, so it is there for next time once you have checked it.
-- **My foods** keeps anything you have typed or confirmed, for one-tap logging, and saved meals log several at once.
-- **Calorie ranges.** Enter your BMR in Settings and the coach's model reads each week's training plan, day by day and session by session, and estimates your average daily burn from it (asked twice and averaged, as one answer can run high or low). Three daily ranges follow from that burn, meeting end to end: maintenance within 150 kcal of it, slow fat loss 150–500 under it, and fast fat loss 500–750 under it, never below your BMR. The Day view shows where today's calories land on a strip of the three; the Week and Month calorie charts draw them as bands behind each day, say which one your average day lands in (a month also counts the days in each), and show the model's note on why. No day is ever called a miss on calories. Weeks with the same plan share an answer; change the plan or the BMR and that week is worked out again the next time you look at it.
+- **Recipes** work from a photo too: a cookbook page, a recipe card or a screenshot. The same vision model lists the ingredients and estimates a weight for each, and each is matched in the USDA database. Check every line, fix a match or a weight, say how many servings it makes, then save it to My foods or log a serving.
+- **My foods** keeps anything you have typed or confirmed, for one-tap logging, and saved meals log several at once. **Copy from yesterday** logs the day before again, a whole day or one meal, with Undo.
+- **Calorie ranges.** Enter your BMR in Settings and the coach's model reads each week's training plan, day by day and session by session, and estimates your average daily burn from it (asked twice and averaged, as one answer can run high or low). Three daily ranges follow from that burn, meeting end to end: maintenance within 150 kcal of it, slow fat loss 150–500 under it, and fast fat loss 500–750 under it, never below your BMR. The Day view shows where today's calories land on a strip of the three; the Week and Month calorie charts draw them as bands behind each day, say which one your average day lands in, and show the model's note on why. The month adds a table of how many days landed in each. No day is ever called a miss on calories. Weeks with the same plan share an answer; change the plan or the BMR and that week is worked out again the next time you look at it.
 - **Water and tea** count toward one daily water goal; **alcohol** is tracked against a weekly cap.
+- **Holidays.** Mark a day as a holiday and it is untracked: its food still shows on the day, but week and month averages and goals leave it out, and water, meditation and dog walks don't count it as missed.
 - **Notes** are two or three short paragraphs on a week or a month, written from your own numbers against your goals.
 
 ### Train
@@ -68,7 +70,7 @@ The app has two sections, along the bottom: Nutrition, which it opens on, and Tr
 - **A WOD bank** of about 100 workouts, offered three at a time to fit the day's slot and the equipment you have. A barbell becomes dumbbells and a jump rope becomes bike calories, and dumbbell weights match the pairs you own. If your gear is split between rooms, each WOD is kept to one room, and its card says which.
 - **A Library** of every WOD, as you'd do it with your gear and filtered by room, and every movement they use, with how it's done. Tap a movement in a WOD to read it.
 - **A rest timer** between sets. Ticking a set today starts it, in a bar above the section tabs. It pips for the last three seconds and calls you back with a loud chime, turning a podcast down for a moment so you hear it, and keeps the screen on in the meantime. Take 15 s more or less and it remembers that length for the movement, so heavy squats can rest longer than curls. It goes by the clock, so locking the phone or switching apps doesn't throw it off.
-- **A coach** you talk to. Ask how your training is going or what it thinks of the plan, or ask for a change: move a day, skip one, go lighter for a sore joint, travel with less gear, make yoga optional, rename a session or an exercise, change how long a ride runs, reorder a session, change the deload or test week, add a lift to track, take back an earlier change, untick something logged by mistake, or put a class you did (or will do) that isn't on the plan onto that day, ticked off if it's done. You can send a screenshot to show what you mean. Every change comes back as a card spelling out exactly what it would do. Nothing changes until you apply it, and anything applied can be undone. It can also correct past days, or rewrite the rest of the plan.
+- **A coach** you talk to. Ask how your training is going or what it thinks of the plan, or ask for a change: move a day, skip one, make any day a rest day (past days too, so it stops counting as missed), go lighter for a sore joint, travel with less gear, make yoga optional, rename a session or an exercise, change how long a ride runs, reorder a session, change the deload or test week, add a lift to track, take back an earlier change, untick something logged by mistake, or put a class you did (or will do) that isn't on the plan onto that day, ticked off if it's done. You can send a screenshot to show what you mean. Every change comes back as a card spelling out exactly what it would do. Nothing changes until you apply it, and anything applied can be undone. It can also correct past days, or rewrite the rest of the plan.
 - **The next block**, written by your local model from how this one went, set by set, and reviewed before it's followed.
 - **Workouts, meditation and dog walks** each have their own tracker, with week summaries.
 
@@ -85,15 +87,16 @@ read, saw or suggested is logged or applied on its own.
 your phone or desktop browser
         │  http, over your own network
         ▼
-Cairn ── one Node process on one computer ── .data/cairn.sqlite
+Cairn ── one Node process on one computer ── .data/macros.sqlite
         │
-        ├──▶ a model server on the same computer   (label scanning, online lookups, notes, the coach, training plans)
+        ├──▶ a model server on the same computer   (label and recipe scanning, online lookups, notes, the coach, training plans)
         └──▶ USDA and Open Food Facts              (food search, over the internet)
 ```
 
-Cairn is one Node process that does two jobs: it serves the app to any
-browser on your network, and it keeps your log in a single SQLite file on
-that computer. Your phone talks only to Cairn. For the model features, Cairn
+Cairn is one Node process that does two jobs: it serves the app to
+your browsers, and it keeps your log in a single SQLite file on that
+computer. It listens only on that computer, as it has no login; Tailscale
+is what lets your other devices in. Your phone talks only to Cairn. For the model features, Cairn
 talks to a model server running beside it, so no model, token or data ever
 reaches the browser. Logging by hand needs nothing but Node.
 
@@ -103,13 +106,13 @@ reaches the browser. Logging by hand needs nothing but Node.
 |---|---|
 | Logging food, water, workouts and the rest by hand | Node 24 or newer, on the computer that will keep the data |
 | Food search | Internet access. A free [USDA API key](https://fdc.nal.usda.gov/api-key-signup) is optional; the built-in `DEMO_KEY` is rate limited |
-| Scanning a nutrition label from a photo | A model server with a model that can see images |
+| Scanning a nutrition label or a recipe from a photo | A model server with a model that can see images |
 | Looking a restaurant or brand item up online | A model server with a chat model that calls tools well, plus the `deep-research` MCP server (below) |
 | Week and month notes | A model server with any chat model; a small one is enough |
 | A training plan | Nothing extra: write one as a [training schema](docs/training-schema.md) and import it |
 | The coach | A model server with a mid-size chat model (a 27B answers in under a minute); one that can see images, for screenshots |
 | Writing the next block, or rewriting a plan | A model server with a capable chat model; a large one plans better, in a few minutes |
-| Opening it on your phone | The phone on the same Wi-Fi, or [Tailscale](https://tailscale.com) on both devices (see *Keeping it running*) |
+| Opening it on your phone | [Tailscale](https://tailscale.com) on both devices (see *Keeping it running*) |
 
 Node 24 is the floor because the log is stored with `node:sqlite`, which
 arrived in that version. Check with `node --version`.
@@ -137,11 +140,15 @@ network.
    the server and never sent to the browser. LM Studio requires
    authentication for the online lookup, which uses an MCP tool.
 4. In Cairn's Settings, pick the model for each feature: *Model* for the
-   online lookup, *Label model* for scanning, *Notes model* for the notes,
+   online lookup, *Label model* for scanning labels and recipes, *Notes model* for the notes,
    *Coach model* for the coach, and *Training model* for writing training
    plans. The notes, coach and training models fall back to the lookup model
    when blank. A model that can't be told not to think needs more time per
    reply, so pick one that can for the coach.
+
+Settings also shows which of LM Studio's models are in memory and how much
+they take, with buttons to load and eject them. It warns before loading more
+than the computer can spare.
 
 **The online lookup's tool.** The lookup gives the model a web-research
 tool so it can read a restaurant's or brand's own nutrition page. Install
@@ -169,13 +176,14 @@ npm run dev          # http://localhost:8200, scratch database in .data-dev/
 npm run check        # typecheck + lint + tests
 npm run build
 npm run preview      # the persistent instance on :8210, data in .data/
-npm run seed:demo    # fill the dev database with two weeks of demo data and a made-up plan
+npm run seed:demo    # fill the dev database with demo data since the 1st of last month and a made-up plan
 npm run screenshots  # regenerate docs/screenshots/ from the dev server
 npm run import:schema -- plan.json   # load a training plan (add --dir .data-dev for the dev database)
 ```
 
-On your phone, open the **Network** address that Vite prints (for example
-`http://192.168.1.50:8200/`) and add it to the home screen.
+Both servers answer only on the computer they run on. To use Cairn from your
+phone, put it behind Tailscale (next), open the `.ts.net` address there and
+add it to the home screen.
 
 ### Keeping it running
 
